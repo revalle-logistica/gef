@@ -1,0 +1,52 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;background:#0B1F4D;color:#F5F6FA;min-height:100vh}
+main{max-width:520px;margin:0 auto;padding:18px}small.t{color:#F2A93B;font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+h1{font-family:'Space Grotesk',Arial;font-size:22px;margin:4px 0 14px}.box{background:#15307A;border-radius:16px;padding:16px;margin:12px 0}
+.n{color:#F2A93B;font-weight:700;font-size:14px}.q{font-size:19px;font-weight:600;margin:6px 0 10px;line-height:1.3}
+.row{display:flex;justify-content:space-between;font-size:16px;padding:5px 0;border-bottom:1px solid #22408F}.row.c{color:#4ADE80;font-weight:700}
+button{width:100%;border:0;border-radius:16px;padding:20px;font:700 20px Inter,Arial;margin:8px 0;cursor:pointer}
+.pri{background:#F2A93B;color:#0B1F4D}.sec{background:#22408F;color:#F5F6FA}.sm{padding:12px;font-size:16px}
+input,select{width:100%;font:16px Inter;border-radius:12px;border:1px solid #2A4590;background:#0B1F4D;color:#F5F6FA;padding:12px;margin:6px 0}
+#msg{min-height:22px;color:#B9C4DE;font-size:14px;text-align:center}.tot{color:#B9C4DE;font-size:14px;margin-top:8px}
+</style><title>Controle da enquete · Escala 5x2</title></head><body><main>
+<small class="t">Controle do apresentador</small><h1 id="tit"></h1>
+<div id="login"><input id="pin" type="password" inputmode="numeric" placeholder="PIN do apresentador"><button class="pri sm" id="ok">Entrar</button></div>
+<div id="app" style="display:none">
+<select id="ses" style="display:none"></select>
+<div class="box"><div class="n" id="qn"></div><div class="q" id="qt"></div><div id="bars"></div><div class="tot" id="tot"></div></div>
+<button class="pri" id="prox">Abrir próxima pergunta ▶</button>
+<button class="sec" id="rev">Revelar resposta</button>
+<button class="sec sm" id="ant">◀ Voltar uma (só para ver)</button>
+<div id="msg"></div>
+</div></main>
+<script>
+const URL='https://krlkencgakuaisyrxeho.supabase.co',KEY='sb_publishable_YjqzrA164cNIDlBS11j06g_ewK9PJk6',CFG={"dist": {"nome": "Distribuição", "sess": null, "P": [{"t": "O que mais vai mudar na sua semana com a escala 5x2?", "o": ["Mais tempo com a família", "Mais descanso e menos cansaço", "Resolver coisas pessoais sem faltar", "Ainda estou me adaptando"]}, {"t": "Para você, a segunda folga vai ser principalmente para:", "o": ["Família", "Descanso e saúde", "Estudos", "Lazer e outros"]}, {"t": "Trabalhar 5 dias, com o dia um pouco mais longo. O que você acha?", "o": ["Prefiro assim", "Tanto faz", "Vou precisar me adaptar", "Preferia como era antes"]}, {"t": "Quiz: quantas horas extras, no máximo, por dia agora, inclusive para motorista e ajudante?", "o": ["Até 1 hora", "Até 2 horas", "Até 4 horas", "Não tem limite"], "c": 1}, {"t": "Quiz: faltou sem justificativa. O que acontece?", "o": ["Nada, se avisar depois", "Perde só o dia", "Perde o dia e o descanso remunerado", "Compensa no banco de horas"], "c": 2}, {"t": "Na sua visão, qual vai ser o maior desafio da 5x2 na entrega?", "o": ["Cobrir a folga de motorista e ajudante", "Manter o padrão das entregas", "Rota que cabe no dia, sem esticar", "Manter a escala atualizada"]}, {"t": "Quiz: quer trocar a folga com um colega. Pode?", "o": ["Pode, é só combinar entre vocês", "Não. Qualquer mudança é o supervisor que decide", "Pode, avisando o supervisor depois", "Pode, uma vez por mês"], "c": 1}, {"t": "Como ficou a explicação de hoje para você?", "o": ["Ficou tudo claro", "Ficou claro, tenho poucas dúvidas", "Ainda tenho muitas dúvidas"]}]}, "arm": {"nome": "Armazém", "sess": ["Turnos 1 e 2", "Turno 3"], "P": [{"t": "O que mais vai mudar na sua semana com a escala 5x2?", "o": ["Mais tempo com a família", "Mais descanso e menos cansaço", "Resolver coisas pessoais sem faltar", "Ainda estou me adaptando"]}, {"t": "Para você, a segunda folga vai ser principalmente para:", "o": ["Família", "Descanso e saúde", "Estudos", "Lazer e outros"]}, {"t": "Trabalhar 5 dias, com o dia um pouco mais longo. O que você acha?", "o": ["Prefiro assim", "Tanto faz", "Vou precisar me adaptar", "Preferia como era antes"]}, {"t": "Quiz: quantas horas extras, no máximo, por dia na Revalle agora?", "o": ["Até 1 hora", "Até 2 horas", "Até 4 horas", "Não tem limite"], "c": 1}, {"t": "Quiz: faltou sem justificativa. O que acontece?", "o": ["Nada, se avisar depois", "Perde só o dia", "Perde o dia e o descanso remunerado", "Compensa no banco de horas"], "c": 2}, {"t": "Na sua visão, qual vai ser o maior desafio da 5x2 no armazém?", "o": ["Cobrir as folgas dentro do turno", "O rodízio entre turnos", "Manter o ritmo de separação e carregamento", "Manter a escala atualizada"]}, {"t": "Quiz: mudou de turno no rodízio. Qual o descanso mínimo entre a saída de um dia e a entrada do outro?", "o": ["8 horas", "11 horas", "12 horas", "Não tem mínimo"], "c": 1}, {"t": "Quiz: quer trocar a folga com um colega. Pode?", "o": ["Pode, é só combinar entre vocês", "Não. Qualquer mudança é o supervisor que decide", "Pode, avisando o supervisor depois", "Pode, uma vez por mês"], "c": 1}, {"t": "Como ficou a explicação de hoje para você?", "o": ["Ficou tudo claro", "Ficou claro, tenho poucas dúvidas", "Ainda tenho muitas dúvidas"]}]}},L='ABCDE';
+let EV=(new URLSearchParams(location.search).get('e')||'dist').toLowerCase();if(!CFG[EV])EV='dist';const P=CFG[EV].P;
+const H={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
+const rpc=(f,b)=>fetch(URL+'/rest/v1/rpc/'+f,{method:'POST',headers:H,body:JSON.stringify(b)}).then(r=>r.ok?r.json():null).catch(()=>null);
+
+const $=id=>document.getElementById(id);let pin='',aberta=1,revela=[],sess=1,cur=0,dados=[];
+$('tit').textContent='Enquete · '+CFG[EV].nome;
+try{pin=localStorage.getItem('enq_pin')||''}catch(e){}
+async function entrar(p){const e=await rpc('enquete_estado',{p_evento:EV});const ok=await rpc('enquete_abrir',{p_evento:EV,p_pin:p,p_aberta:(e&&e[0]?e[0].aberta:1),p_revela:(e&&e[0]?e[0].revela:[])});
+ if(ok!==true){$('msg').textContent='PIN incorreto';$('login').style.display='';$('app').style.display='none';return;}
+ pin=p;try{localStorage.setItem('enq_pin',p)}catch(e){}$('login').style.display='none';$('app').style.display='';await at(true);}
+$('ok').onclick=()=>entrar($('pin').value);
+if(CFG[EV].sess){const s=$('ses');s.style.display='';s.innerHTML=CFG[EV].sess.map((n,i)=>`<option value="${i+1}">Encontro agora: ${n}</option>`).join('');
+ s.onchange=async()=>{if(!confirmar('Trocar o encontro reabre as perguntas do início. Continuar?')){s.value=sess;return;}const ok=await rpc('enquete_sessao',{p_evento:EV,p_pin:pin,p_sessao:+s.value});if(ok===true){cur=0;await at(true);$('msg').textContent='Encontro trocado: pergunta 1 aberta';}};}
+let conf=false;function confirmar(t){if(conf){conf=false;return true;}$('msg').textContent=t+' Toque de novo para confirmar.';conf=true;setTimeout(()=>conf=false,4000);return false;}
+async function at(seguir){const e=await rpc('enquete_estado',{p_evento:EV});if(e&&e[0]){aberta=e[0].aberta;revela=e[0].revela||[];sess=e[0].sessao;if(CFG[EV].sess)$('ses').value=sess;if(seguir)cur=Math.min(aberta,P.length)-1;}
+ const d=await rpc('enquete_resultado',{p_evento:EV,p_sessao:CFG[EV].sess?sess:null});if(d)dados=d;pinta();}
+function pinta(){const q=P[cur],L2=dados.filter(x=>x.pergunta===cur+1),tot=L2.reduce((s,x)=>s+ +x.votos,0),rv=revela.includes(cur+1);
+ $('qn').textContent='Pergunta '+(cur+1)+' de '+P.length+(cur+1>aberta?' · fechada':' · aberta no celular');$('qt').textContent=q.t;
+ $('bars').innerHTML=q.o.map((o,j)=>{const v=+((L2.find(x=>x.opcao===L[j])||{}).votos||0),pc=tot?Math.round(v*100/tot):0;return `<div class="row${rv&&q.c===j?' c':''}"><span>${L[j]}) ${o}</span><b>${pc}%</b></div>`}).join('');
+ $('tot').textContent=tot+(tot===1?' resposta':' respostas');
+ $('rev').style.display=q.c!=null?'':'none';$('rev').textContent=rv?'Esconder resposta':'Revelar resposta';
+ const ult=aberta>=P.length;$('prox').textContent=cur+1<aberta?'Ir para a próxima ▶':(ult?'Todas as perguntas abertas':'Abrir pergunta '+(aberta+1)+' ▶');$('prox').disabled=ult&&cur+1>=aberta;}
+$('prox').onclick=async()=>{if(cur+1<aberta){cur++;pinta();return;}if(aberta>=P.length)return;const n=aberta+1;const ok=await rpc('enquete_abrir',{p_evento:EV,p_pin:pin,p_aberta:n,p_revela:revela});
+ if(ok===true){aberta=n;cur=n-1;$('msg').textContent='Pergunta '+n+' aberta no celular de todos';if(navigator.vibrate)navigator.vibrate(60);pinta();}else $('msg').textContent='Não consegui abrir. Tente de novo.';};
+$('ant').onclick=()=>{if(cur>0){cur--;pinta();}};
+$('rev').onclick=async()=>{const n=cur+1,r=revela.includes(n)?revela.filter(x=>x!==n):[...revela,n];const ok=await rpc('enquete_abrir',{p_evento:EV,p_pin:pin,p_aberta:aberta,p_revela:r});if(ok===true){revela=r;$('msg').textContent=r.includes(n)?'Resposta revelada':'Resposta escondida';pinta();}};
+if(pin)entrar(pin);setInterval(()=>{if(!document.hidden&&$('app').style.display!=='none')at(false)},4000);
+</script></body></html>

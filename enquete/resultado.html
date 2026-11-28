@@ -43,7 +43,7 @@ const vis=()=>CFG[EV].sess?+fver.value:null;
 const rotVis=()=>{if(!CFG[EV].sess)return '';const v=+fver.value;return ' · '+(v===0?'Armazém todo':CFG[EV].sess[v-1]);};
 async function at(){const d=await rpc('enquete_resultado',{p_evento:EV,p_sessao:vis(),p_revenda:frev.value||null});if(d){dados=d;pinta();}
  const pr=await rpc('enquete_por_revenda',{p_evento:EV,p_sessao:vis()});if(pr)document.getElementById('prv').innerHTML=pr.length?'<div style="color:#F2A93B;font-weight:700;border:0">Participantes por revenda</div>'+pr.map(x=>`<div><span>${x.revenda}</span><b>${x.pessoas}</b></div>`).join(''):'';
- const e=await rpc('enquete_estado',{p_evento:EV});if(e&&e[0]){const mud=e[0].sessao!==sess||e[0].aberta!==aberta;sess=e[0].sessao;sesEl.value=sess;const _m=mud||JSON.stringify(e[0].revela)!==JSON.stringify(revela);aberta=e[0].aberta;revela=e[0].revela||[];if(_m)desenha();}}
+ const e=await rpc('enquete_estado',{p_evento:EV});if(e&&e[0]){const mud=e[0].sessao!==sess||e[0].aberta!==aberta;sess=e[0].sessao;sesEl.value=sess;const _seg=e[0].aberta!==aberta;const _m=mud||JSON.stringify(e[0].revela)!==JSON.stringify(revela);aberta=e[0].aberta;revela=e[0].revela||[];if(_seg)cur=Math.min(aberta,P.length)-1;if(_m)desenha();}}
 async function manda(a,r){if(!pinEl.value){msg.textContent='Digite o PIN para abrir perguntas no celular';return false;}
  const ok=await rpc('enquete_abrir',{p_evento:EV,p_pin:pinEl.value,p_aberta:a,p_revela:r});if(ok!==true){msg.textContent='PIN incorreto';return false;}aberta=a;revela=r;msg.textContent='Pergunta '+a+' aberta no celular';return true;}
 async function prox(){if(cur+1>=P.length)return;cur++;if(cur+1>aberta)await manda(cur+1,revela);desenha();}
