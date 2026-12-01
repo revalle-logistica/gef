@@ -1001,9 +1001,9 @@ function abrirDia(mat, data, depois) {
 async function excelMes(list) {
   if (!list.length) throw new Error('Ninguém na lista.');
   const X = await loadXLSX(), datas = diasDoMes(S.mes);
-  const H = ['Matrícula', 'Nome', 'Função', 'Revenda', 'Visão', 'Grupo', ...datas.map(d => DIAS_CURTO[diaSemanaIso(d)] + ' ' + ddmm(d) + (S.feriados.some(f => f.data === d) ? ' (feriado)' : '')), 'Horas no mês', 'Semanas fora das regras'];
+  const H = ['Matrícula', 'Nome', 'Função', 'Revenda', 'Visão', 'Grupo', ...datas.map(d => DIAS_CURTO[diaSemanaIso(d)] + ' ' + ddmm(d) + (S.feriados.some(f => f.data === d) ? ' (feriado)' : '')), 'Dias trabalhados', 'Horas no mês', 'Semanas fora das regras'];
   const R = ordenar(list).map(c => { const M = mesColab(c); return [codigoMatricula(c.matricula), c.nome, c.funcao, c.revenda, c.vis.areaNome, c.vis.grupo,
-    ...M.dias.map(d => d.tipo === 'T' ? `${d.ent}–${d.sai}${d.feriado ? ' FERIADO' : ''}` : d.tipo === 'F' ? 'FOLGA' : d.tipo === 'FER' ? 'FÉRIAS' : ''), minParaHm(M.horas),
+    ...M.dias.map(d => d.tipo === 'T' ? `${d.ent}–${d.sai}${d.feriado ? ' FERIADO' : ''}` : d.tipo === 'F' ? 'FOLGA' : d.tipo === 'FER' ? 'FÉRIAS' : ''), M.dias.filter(d => d.tipo === 'T').length, minParaHm(M.horas),
     M.semanas.filter(s => s.val && s.val.status === 'ERRO').map(s => ddmm(s.ini)).join(', ')]; });
   const ws = X.utils.aoa_to_sheet([H, ...R]);
   ws['!cols'] = H.map((h, i) => ({ wch: i === 1 ? 32 : i >= 6 && i < 6 + datas.length ? 13 : 16 }));
