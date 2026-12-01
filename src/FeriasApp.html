@@ -541,6 +541,7 @@ function relFerias() {
 }
 let H2C = null;
 function carregaScript(url, glob) {
+  if (glob === 'XLSX' && typeof loadXLSX === 'function') return loadXLSX();
   if (window[glob]) return Promise.resolve(window[glob]);
   return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = url; s.onload = () => ok(window[glob]); s.onerror = () => ko(new Error('Não consegui carregar um componente. Verifique a internet.')); document.head.appendChild(s); });
 }

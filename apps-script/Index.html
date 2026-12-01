@@ -1464,15 +1464,32 @@ async function excelMes(list) {
 
 /* ================= exportação ================= */
 let XP = null;
+/** Carrega o leitor de Excel. Tenta várias fontes, porque rede de empresa, bloqueador ou CDN fora do ar às vezes
+ *  devolvem o arquivo sem o leitor; só aceita quando o XLSX vem completo (com utils). */
+const XLSX_FONTES = [
+  'https:\/\/revalle-logistica.github.io/gef/vendor/xlsx.full.min.js',
+  'https:\/\/cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  'https:\/\/cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https:\/\/unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+];
+function xlsxOk_() { const W = window, C = [W.XLSX, W.exports, W.module && W.module.exports]; const X = C.find(x => x && x.utils && typeof x.utils.aoa_to_sheet === 'function'); if (X && W.XLSX !== X) { try { W.XLSX = X; } catch (e) {} } return X && typeof X.writeFile === 'function' ? X : null; }
+function xlsxOk_old_() { const X = window.XLSX; return X && X.utils && typeof X.utils.aoa_to_sheet === 'function' && typeof X.writeFile === 'function' ? X : null; }
 function loadXLSX() {
-  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (xlsxOk_()) return Promise.resolve(xlsxOk_());
   if (XP) return XP;
   XP = new Promise((ok, ko) => {
-    const s = document.createElement('script');
-    s.src = 'https:\/\/cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; // barras escapadas: o Apps Script corta '//' ao servir
-    s.onload = () => ok(window.XLSX);
-    s.onerror = () => { XP = null; ko(new Error('Não consegui carregar o leitor de Excel. Verifique a internet e tente de novo.')); };
-    document.head.appendChild(s);
+    let i = 0;
+    const tenta = () => {
+      if (i >= XLSX_FONTES.length) { XP = null; ko(new Error('Não consegui carregar o gerador de Excel. Verifique a internet e tente de novo; se continuar, use o PDF.')); return; }
+      const url = XLSX_FONTES[i++];
+      try { if (window.XLSX && !xlsxOk_()) delete window.XLSX; } catch (e) { window.XLSX = undefined; }
+      const s = document.createElement('script');
+      s.src = url;
+      s.onload = () => { const X = xlsxOk_(); if (X) ok(X); else { s.remove(); tenta(); } };
+      s.onerror = () => { s.remove(); tenta(); };
+      document.head.appendChild(s);
+    };
+    tenta();
   });
   return XP;
 }
@@ -3066,6 +3083,7 @@ function relFerias() {
 }
 let H2C = null;
 function carregaScript(url, glob) {
+  if (glob === 'XLSX' && typeof loadXLSX === 'function') return loadXLSX();
   if (window[glob]) return Promise.resolve(window[glob]);
   return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = url; s.onload = () => ok(window[glob]); s.onerror = () => ko(new Error('Não consegui carregar um componente. Verifique a internet.')); document.head.appendChild(s); });
 }
