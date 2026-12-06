@@ -91,6 +91,37 @@ async function importar(b: any) {
   return { ok: true, data: res };
 }
 
+// ===== Login único (base Log Revalle): a mesma senha vale no GEF, no Planner, no SIRE, no GSD e no CME.
+// Antes do login/cadastro do GEF, o banco decide qual senha vale (login único > GEF > Planner) e deixa o hash do GEF igual.
+async function criarContaUnica(email: string, senha: string, nome: string) {
+  const url = Deno.env.get('SUPABASE_URL'), key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return;
+  try {
+    await fetch(url + '/auth/v1/admin/users', { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: senha, email_confirm: true, user_metadata: { nome } }) });
+  } catch (e) { console.error('conta única', e); }
+}
+async function contaUnicaAntes(acao: string, d: any) {
+  if (acao !== 'login' && acao !== 'registrar') return null;
+  const email = String(d.email || d.login || '').trim().toLowerCase(), senha = String(d.senha || '');
+  if (!email || !senha) return null;
+  const [x] = await sql`select conta_unificar(${email}, ${senha}, 'gef') as r`;
+  const r = x?.r || {};
+  if (r.acao === 'erro') return { ok: false, erro: r.msg };
+  if (r.acao === 'criar') await criarContaUnica(email, senha, r.nome || String(d.nome || ''));
+  if (r.acao === 'livre' && acao === 'registrar') await criarContaUnica(email, senha, String(d.nome || ''));
+  return null;
+}
+async function contaUnicaDepois(acao: string, token: string, d: any, r: any) {
+  if (!r || r.ok === false) return;
+  let email = '', senha = '';
+  if (acao === 'trocarSenha') { const [x] = await sql`select gef_email_da_sessao(${token}) as e`; email = x?.e || ''; senha = String(d.nova || ''); }
+  if (acao === 'resetSenha' && r.data) { email = String(r.data.login || ''); senha = String(r.data.senhaTemporaria || ''); }
+  if (!email || !senha) return;
+  const [y] = await sql`select conta_definir_senha(${email}, ${senha}) as r`;
+  if (y?.r?.acao === 'criar') await criarContaUnica(email, senha, '');
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return resp('ok', 'text/plain');
   const url = new URL(req.url);
@@ -104,7 +135,11 @@ Deno.serve(async (req) => {
     }
     const b = JSON.parse((await req.text()) || '{}');
     if (b.acao === '__importar') return resp(JSON.stringify(await importar(b)));
-    const r = await executar(runner, banco, { token: b.token, acao: String(b.acao || ''), dados: b.dados || {} }, buscar, aoEnviarEmails);
+    const acao = String(b.acao || ''), dados = b.dados || {};
+    const barrado = await contaUnicaAntes(acao, dados);
+    if (barrado) return resp(JSON.stringify(barrado));
+    const r = await executar(runner, banco, { token: b.token, acao, dados }, buscar, aoEnviarEmails);
+    await contaUnicaDepois(acao, String(b.token || ''), dados, r);
     return resp(JSON.stringify(r));
   } catch (e) {
     console.error(e);
