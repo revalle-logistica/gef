@@ -35,7 +35,7 @@ function ateOk_(v, vig) {
  * vigOrig: ao editar um período existente, ele sai antes de gravar o novo.
  */
 function gravaEscala_(u, c, esc, cfg, todas, vigOrig) {
-  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula) });
+  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula), hoje: hoje_() });
   if (val.status === 'ERRO' && String(cfg.BLOQUEAR_ERRO).toUpperCase() === 'S') return { gravou: false, val: val };
   const o = {
     matricula: c.matricula, vigencia: esc.vigencia, ate: esc.ate || '', dias: JSON.stringify(esc.dias),

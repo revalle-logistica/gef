@@ -535,13 +535,19 @@ function parametrosRegra(cfg, vigencia, entrega) {
     fase: final ? 'fase de 40h' : 'transição de 42h'
   };
 }
-function bloqueiosFerias(esc, ferias) {
+function limiteFerias(hoje) {
+  var d = hoje ? String(hoje).slice(0, 10) : new Date().toISOString().slice(0, 10), p = d.split('-');
+  var u = new Date(Date.UTC(+p[0], +p[1] + 1, 0));
+  return u.toISOString().slice(0, 10);
+}
+function bloqueiosFerias(esc, ferias, limite) {
   var out = [];
   if (!esc || !esc.vigencia || !ferias || !ferias.length) return out;
   var L = ferias.filter(function (f) { return f && f.inicio; });
   L.forEach(function (f) {
     var ini = String(f.inicio);
     if (ini < String(esc.vigencia) || (esc.ate && ini > String(esc.ate))) return;
+    if (limite && !esc.ate && ini > String(limite)) return; // período sem fim: só cobra as férias até o fim do mês seguinte (a escala que está sendo fechada)
     var antes = isoMaisDias(ini, -1);
     if (L.some(function (g) { return g !== f && String(g.inicio) <= antes && String(g.fim || g.inicio) >= antes; })) return; // continuação de outro período
     var dias = [];
@@ -608,7 +614,7 @@ function validarEscala(esc, ctx) {
     }
     if (maior < 2100) add('erro', 'Falta um descanso semanal de 35h seguidas (24h + 11h, CLT art. 67 e Súmula 110 do TST).');
   }
-  bloqueiosFerias(esc, ctx.ferias).forEach(function (b) {
+  bloqueiosFerias(esc, ctx.ferias, ctx.feriasAte || limiteFerias(ctx.hoje)).forEach(function (b) {
     var ruins = b.dias.filter(function (i) { return !dias[i] || dias[i].tipo !== 'T'; });
     if (!ruins.length) return;
     var p = b.inicio.split('-');
@@ -929,7 +935,7 @@ function periodoDaSemana(c) {
   const p = periodoNaData(e, S.semana) || ps.filter(x => x.vigencia <= fim && (!x.ate || x.ate >= S.semana)).pop() || ps.find(x => x.vigencia > fim) || ps[ps.length - 1];
   Object.assign(e, { vigencia: p.vigencia, ate: p.ate || '', dias: p.dias, por: p.por, em: p.em });
 }
-function revalida() { const GF = grupoFuncao(); S.cols.forEach(c => { periodoDaSemana(c); c.vis = visaoColaborador(c); if (GF[nrm(c.funcao)]) c.vis.funcao = GF[nrm(c.funcao)]; c.aj = ajustesDe(c.matricula); c.sem = semanaEfetiva(c.escala, S.semana, feriasDe(c.matricula), feriadosDe(c.revenda), c.aj); c.avisos = avisosSemana(c.sem); c.semVal = validarSemanaReal(c.sem, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }); c.val = c.escala ? validarEscala(c.escala, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c), ferias: feriasDe(c.matricula) }) : null; });  atualizaVisoesExtra(); }
+function revalida() { const GF = grupoFuncao(); S.cols.forEach(c => { periodoDaSemana(c); c.vis = visaoColaborador(c); if (GF[nrm(c.funcao)]) c.vis.funcao = GF[nrm(c.funcao)]; c.aj = ajustesDe(c.matricula); c.sem = semanaEfetiva(c.escala, S.semana, feriasDe(c.matricula), feriadosDe(c.revenda), c.aj); c.avisos = avisosSemana(c.sem); c.semVal = validarSemanaReal(c.sem, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }); c.val = c.escala ? validarEscala(c.escala, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c), ferias: feriasDe(c.matricula), hoje: hoje() }) : null; });  atualizaVisoesExtra(); }
 
 /* ================= casca ================= */
 /** Administrador e DP veem todos os colaboradores; o DP só consulta escalas e férias. */
@@ -1279,7 +1285,7 @@ function abrirEditor(mat) {
 }
 function linhaEd(i) {
   const d = S.ed.e.dias[i] || { tipo: 'F' }, T = d.tipo === 'T', dom = i === 6 && domFixo();
-  const bf = bloqueiosFerias(S.ed.e, feriasDe(S.ed.c.matricula)).find(b => b.dias.includes(i));
+  const bf = bloqueiosFerias(S.ed.e, feriasDe(S.ed.c.matricula), limiteFerias(hoje())).find(b => b.dias.includes(i));
   const trv = bf ? `disabled title="Férias começam em ${dataBr(bf.inicio)}: neste período ${DIAS_SEMANA[i].toLowerCase()} não pode ser folga (CLT art. 134, §3º)"` : '';
   return `<div class="ed-r ${T ? '' : 'f'}${bf ? ' trv' : ''}" data-i="${i}"><b>${DIAS_SEMANA[i]}${bf ? ' <span class="tg tv" title="Início das férias">🔒 férias</span>' : ''}</b>
     <div class="tgl"><button type="button" class="t ${T ? 'on' : ''}" data-tp="T" ${dom ? 'disabled title="Domingo é folga fixa"' : ''}>Trabalho</button><button type="button" class="f ${T ? '' : 'on'}" data-tp="F" ${T ? trv : ''}>Folga</button></div>
@@ -1496,7 +1502,7 @@ function caixaVal(v) {
     ${v.msgs.length ? `<ul>${v.msgs.map(x => `<li class="${x.nivel}">${esc(x.texto)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 function atualizaVal() {
-  const v = validarEscala(S.ed.e, { tele: S.ed.tele, cfg: S.cfg, entrega: ehEntregaCampo(S.ed.c), ferias: feriasDe(S.ed.c.matricula) });
+  const v = validarEscala(S.ed.e, { tele: S.ed.tele, cfg: S.cfg, entrega: ehEntregaCampo(S.ed.c), ferias: feriasDe(S.ed.c.matricula), hoje: hoje() });
   $('#ed-val').innerHTML = caixaVal(v);
   const bs = modal.querySelectorAll('[data-salvar]'), bloq = v.status === 'ERRO' && SN(S.cfg.BLOQUEAR_ERRO);
   bs.forEach(b => { b.disabled = bloq || (b.dataset.salvar === 'lib' && v.status === 'ERRO'); b.title = bloq ? 'Corrija os itens em vermelho para salvar' : b.dataset.salvar === 'lib' && v.status === 'ERRO' ? 'Escala com erro não pode ser liberada ao DP' : ''; });

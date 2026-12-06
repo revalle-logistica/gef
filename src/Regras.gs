@@ -67,18 +67,26 @@ function parametrosRegra(cfg, vigencia, entrega) {
   };
 }
 
+/** Último dia do mês seguinte a hoje (YYYY-MM-DD): até onde a escala aberta precisa respeitar o início das férias. */
+function limiteFerias(hoje) {
+  var d = hoje ? String(hoje).slice(0, 10) : new Date().toISOString().slice(0, 10), p = d.split('-');
+  var u = new Date(Date.UTC(+p[0], +p[1] + 1, 0));
+  return u.toISOString().slice(0, 10);
+}
+
 /**
  * CLT art. 134, §3º: as férias não podem começar no dia de folga (DSR) nem nos 2 dias antes dele.
  * Para a escala: no período que contém o início das férias, os dias da semana do início e dos 2 dias seguintes
- * não podem ser folga. ferias = [{inicio, fim}]. Retorna [{inicio, dias:[índices 0=segunda..6=domingo]}].
+ * não podem ser folga. ferias = [{inicio, fim}]. limite (opcional): num período sem data final, só entram as férias que começam até essa data. Retorna [{inicio, dias:[índices 0=segunda..6=domingo]}].
  */
-function bloqueiosFerias(esc, ferias) {
+function bloqueiosFerias(esc, ferias, limite) {
   var out = [];
   if (!esc || !esc.vigencia || !ferias || !ferias.length) return out;
   var L = ferias.filter(function (f) { return f && f.inicio; });
   L.forEach(function (f) {
     var ini = String(f.inicio);
     if (ini < String(esc.vigencia) || (esc.ate && ini > String(esc.ate))) return;
+    if (limite && !esc.ate && ini > String(limite)) return; // período sem fim: só cobra as férias até o fim do mês seguinte (a escala que está sendo fechada)
     var antes = isoMaisDias(ini, -1);
     if (L.some(function (g) { return g !== f && String(g.inicio) <= antes && String(g.fim || g.inicio) >= antes; })) return; // continuação de outro período
     var dias = [];
@@ -151,7 +159,7 @@ function validarEscala(esc, ctx) {
     }
     if (maior < 2100) add('erro', 'Falta um descanso semanal de 35h seguidas (24h + 11h, CLT art. 67 e Súmula 110 do TST).');
   }
-  bloqueiosFerias(esc, ctx.ferias).forEach(function (b) {
+  bloqueiosFerias(esc, ctx.ferias, ctx.feriasAte || limiteFerias(ctx.hoje)).forEach(function (b) {
     var ruins = b.dias.filter(function (i) { return !dias[i] || dias[i].tipo !== 'T'; });
     if (!ruins.length) return;
     var p = b.inicio.split('-');

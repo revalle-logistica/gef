@@ -93,7 +93,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, bloqueiosFerias, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -560,7 +560,7 @@ function ateOk_(v, vig) {
  * vigOrig: ao editar um período existente, ele sai antes de gravar o novo.
  */
 function gravaEscala_(u, c, esc, cfg, todas, vigOrig) {
-  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula) });
+  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula), hoje: hoje_() });
   if (val.status === 'ERRO' && String(cfg.BLOQUEAR_ERRO).toUpperCase() === 'S') return { gravou: false, val: val };
   const o = {
     matricula: c.matricula, vigencia: esc.vigencia, ate: esc.ate || '', dias: JSON.stringify(esc.dias),
@@ -2390,18 +2390,26 @@ function parametrosRegra(cfg, vigencia, entrega) {
   };
 }
 
+/** Último dia do mês seguinte a hoje (YYYY-MM-DD): até onde a escala aberta precisa respeitar o início das férias. */
+function limiteFerias(hoje) {
+  var d = hoje ? String(hoje).slice(0, 10) : new Date().toISOString().slice(0, 10), p = d.split('-');
+  var u = new Date(Date.UTC(+p[0], +p[1] + 1, 0));
+  return u.toISOString().slice(0, 10);
+}
+
 /**
  * CLT art. 134, §3º: as férias não podem começar no dia de folga (DSR) nem nos 2 dias antes dele.
  * Para a escala: no período que contém o início das férias, os dias da semana do início e dos 2 dias seguintes
- * não podem ser folga. ferias = [{inicio, fim}]. Retorna [{inicio, dias:[índices 0=segunda..6=domingo]}].
+ * não podem ser folga. ferias = [{inicio, fim}]. limite (opcional): num período sem data final, só entram as férias que começam até essa data. Retorna [{inicio, dias:[índices 0=segunda..6=domingo]}].
  */
-function bloqueiosFerias(esc, ferias) {
+function bloqueiosFerias(esc, ferias, limite) {
   var out = [];
   if (!esc || !esc.vigencia || !ferias || !ferias.length) return out;
   var L = ferias.filter(function (f) { return f && f.inicio; });
   L.forEach(function (f) {
     var ini = String(f.inicio);
     if (ini < String(esc.vigencia) || (esc.ate && ini > String(esc.ate))) return;
+    if (limite && !esc.ate && ini > String(limite)) return; // período sem fim: só cobra as férias até o fim do mês seguinte (a escala que está sendo fechada)
     var antes = isoMaisDias(ini, -1);
     if (L.some(function (g) { return g !== f && String(g.inicio) <= antes && String(g.fim || g.inicio) >= antes; })) return; // continuação de outro período
     var dias = [];
@@ -2474,7 +2482,7 @@ function validarEscala(esc, ctx) {
     }
     if (maior < 2100) add('erro', 'Falta um descanso semanal de 35h seguidas (24h + 11h, CLT art. 67 e Súmula 110 do TST).');
   }
-  bloqueiosFerias(esc, ctx.ferias).forEach(function (b) {
+  bloqueiosFerias(esc, ctx.ferias, ctx.feriasAte || limiteFerias(ctx.hoje)).forEach(function (b) {
     var ruins = b.dias.filter(function (i) { return !dias[i] || dias[i].tipo !== 'T'; });
     if (!ruins.length) return;
     var p = b.inicio.split('-');
