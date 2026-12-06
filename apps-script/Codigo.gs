@@ -93,7 +93,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, bloqueiosFerias, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -560,7 +560,7 @@ function ateOk_(v, vig) {
  * vigOrig: ao editar um período existente, ele sai antes de gravar o novo.
  */
 function gravaEscala_(u, c, esc, cfg, todas, vigOrig) {
-  const val = validarEscala({ vigencia: esc.vigencia, dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c) });
+  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula) });
   if (val.status === 'ERRO' && String(cfg.BLOQUEAR_ERRO).toUpperCase() === 'S') return { gravou: false, val: val };
   const o = {
     matricula: c.matricula, vigencia: esc.vigencia, ate: esc.ate || '', dias: JSON.stringify(esc.dias),
@@ -1234,6 +1234,11 @@ function replicarSemana_(u, d) {
     log_(u, '', 'repetiu a semana', sem + ' · ' + res.salvos + ' colaborador(es) · ' + res.trocasApagadas + ' troca(s) de dia apagada(s) · ' + res.falhas.length + ' não feito(s)');
     return res;
   });
+}
+
+/** Férias da pessoa na aba Ferias (inclui as vindas do módulo de programação), para as regras da escala. */
+function ferias_(mat) {
+  return ler_('Ferias').filter(function (f) { return String(f.matricula) === String(mat); }).map(function (f) { return { inicio: String(f.inicio || ''), fim: String(f.fim || '') }; });
 }
 
 
@@ -2386,6 +2391,27 @@ function parametrosRegra(cfg, vigencia, entrega) {
 }
 
 /**
+ * CLT art. 134, §3º: as férias não podem começar no dia de folga (DSR) nem nos 2 dias antes dele.
+ * Para a escala: no período que contém o início das férias, os dias da semana do início e dos 2 dias seguintes
+ * não podem ser folga. ferias = [{inicio, fim}]. Retorna [{inicio, dias:[índices 0=segunda..6=domingo]}].
+ */
+function bloqueiosFerias(esc, ferias) {
+  var out = [];
+  if (!esc || !esc.vigencia || !ferias || !ferias.length) return out;
+  var L = ferias.filter(function (f) { return f && f.inicio; });
+  L.forEach(function (f) {
+    var ini = String(f.inicio);
+    if (ini < String(esc.vigencia) || (esc.ate && ini > String(esc.ate))) return;
+    var antes = isoMaisDias(ini, -1);
+    if (L.some(function (g) { return g !== f && String(g.inicio) <= antes && String(g.fim || g.inicio) >= antes; })) return; // continuação de outro período
+    var dias = [];
+    for (var k = 0; k < 3; k++) dias.push(diaSemanaIso(isoMaisDias(ini, k)));
+    out.push({ inicio: ini, dias: dias });
+  });
+  return out;
+}
+
+/**
  * esc = {vigencia:'2026-12-15', dias:[7 x {tipo, ent, sai, int}]}  (índice 0 = segunda, 6 = domingo)
  * ctx = {tele:boolean, cfg:{...}}
  * Retorna {status:'OK'|'ALERTA'|'ERRO', total, limite, trabalho, folgas, msgs:[{nivel,texto}]}
@@ -2393,6 +2419,7 @@ function parametrosRegra(cfg, vigencia, entrega) {
 function validarEscala(esc, ctx) {
   var cfg = ctx.cfg || {}, tele = !!ctx.tele, msgs = [];
   var add = function (n, t) { msgs.push({ nivel: n, texto: t }); };
+  var artDia_ = function (i) { return (i >= 5 ? 'no ' : 'na ') + DIAS_SEMANA[i].toLowerCase(); };
   esc = esc || {};
   var dias = esc.dias || [];
   var P = parametrosRegra(cfg, esc.vigencia, ctx.entrega);
@@ -2447,6 +2474,15 @@ function validarEscala(esc, ctx) {
     }
     if (maior < 2100) add('erro', 'Falta um descanso semanal de 35h seguidas (24h + 11h, CLT art. 67 e Súmula 110 do TST).');
   }
+  bloqueiosFerias(esc, ctx.ferias).forEach(function (b) {
+    var ruins = b.dias.filter(function (i) { return !dias[i] || dias[i].tipo !== 'T'; });
+    if (!ruins.length) return;
+    var p = b.inicio.split('-');
+    add('erro', 'Férias começam em ' + p[2] + '/' + p[1] + ' (' + DIAS_SEMANA[b.dias[0]].toLowerCase() + '): neste período não pode haver folga ' +
+      b.dias.map(function (i, k) { return (k === 2 ? 'nem ' : '') + artDia_(i); }).join(', ').replace(', nem', ' nem') +
+      ', porque as férias não podem começar no dia da folga nem nos 2 dias antes dela (CLT, art. 134, §3º). Mude a folga ' +
+      ruins.map(function (i) { return artDia_(i).replace(/^na /, 'da ').replace(/^no /, 'do '); }).join(' e ') + ' ou crie um período só para o mês das férias.');
+  });
   if (noturno) add('info', 'Há trabalho entre 22h e 5h: hora noturna reduzida e adicional noturno são calculados pelo DP.');
   if (tele) add('info', 'Teleatendimento: garantir as pausas da NR-17 (Anexo II) dentro da jornada.');
 

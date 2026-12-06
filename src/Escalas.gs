@@ -35,7 +35,7 @@ function ateOk_(v, vig) {
  * vigOrig: ao editar um período existente, ele sai antes de gravar o novo.
  */
 function gravaEscala_(u, c, esc, cfg, todas, vigOrig) {
-  const val = validarEscala({ vigencia: esc.vigencia, dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c) });
+  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula) });
   if (val.status === 'ERRO' && String(cfg.BLOQUEAR_ERRO).toUpperCase() === 'S') return { gravou: false, val: val };
   const o = {
     matricula: c.matricula, vigencia: esc.vigencia, ate: esc.ate || '', dias: JSON.stringify(esc.dias),
@@ -709,4 +709,9 @@ function replicarSemana_(u, d) {
     log_(u, '', 'repetiu a semana', sem + ' · ' + res.salvos + ' colaborador(es) · ' + res.trocasApagadas + ' troca(s) de dia apagada(s) · ' + res.falhas.length + ' não feito(s)');
     return res;
   });
+}
+
+/** Férias da pessoa na aba Ferias (inclui as vindas do módulo de programação), para as regras da escala. */
+function ferias_(mat) {
+  return ler_('Ferias').filter(function (f) { return String(f.matricula) === String(mat); }).map(function (f) { return { inicio: String(f.inicio || ''), fim: String(f.fim || '') }; });
 }
