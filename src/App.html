@@ -6,7 +6,8 @@ const S = { token: null, user: null, cfg: {}, cols: [], view: 'escalas', pend: 0
   f: { rev: '', dep: '', fn: '', tipo: '', loc: '', tur: '', st: '', q: '', tele: '', vis: 'todos' }, sel: new Set(), pnl: { rev: '', dep: '', fn: '', tipo: '', loc: '', tur: '', vis: '' }, res: { rev: '', dep: '', fn: '', tipo: '', loc: '', tur: '', vis: '' }, resModo: 'sem', mSel: new Set(),
   imp: null, users: null, ed: null, lote: null, editUser: null, sups: [], ferias: [], feriados: [], ajustes: [], semana: '', mes: '',
   cad: { aba: 'col', rev: '', dep: 'arm', fn: '', tipo: '', loc: '', tur: '', area: 'arm', f: 'pend', q: '', sel: new Set() },
-  rel: { rev: '', dep: '', fn: '', tipo: '', loc: '', tur: '', sit: '', sup: '', q: '' } };
+  rel: { rev: '', dep: '', fn: '', tipo: '', loc: '', tur: '', sit: '', sup: '', q: '' },
+  cho: { rev: '', dep: '', fn: '', tipo: '', loc: '', tur: '', sit: '', sup: '', q: '' } };
 const $ = s => document.querySelector(s);
 const root = document.getElementById('root'), modal = document.getElementById('modal');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -186,7 +187,7 @@ function render() {
   const adm = S.user.perfil === 'ADMIN', dp = soLer(), an = ehAnalista();
   document.body.classList.toggle('so-ler', dp || an);
   document.body.classList.toggle('analista', an);
-  const tabs = [['painel', 'chart', 'Painel'], ['resumo', 'list', 'Resumo'], ['escalas', 'cal', 'Escalas']].concat(dp || an ? [] : [['qlp', 'users', 'QLP']]).concat([['mes', 'cal', 'Mês'], ['ferias', 'sun', 'Férias'], ['relacao', 'list', 'Colaboradores']])
+  const tabs = [['painel', 'chart', 'Painel'], ['resumo', 'list', 'Resumo'], ['escalas', 'cal', 'Escalas']].concat(dp || an ? [] : [['qlp', 'users', 'QLP']]).concat([['mes', 'cal', 'Mês'], ['ferias', 'sun', 'Férias'], ['choques', 'shield', 'Férias × Escala'], ['relacao', 'list', 'Colaboradores']])
     .concat(an ? [] : [['cadastro', 'users', 'Cadastro']])
     .concat(an || (aprovaProp() && S.propostas.length) ? [['propostas', 'edit', 'Propostas']] : [])
     .concat(adm || dp ? [['importar', 'up', 'Importar DP']] : []).concat(adm ? [['usuarios', 'key', 'Usuários']] : [])
@@ -201,7 +202,7 @@ function render() {
   root.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { S.view = b.dataset.v; render(); }; });
   root.querySelector('[data-a=sair]').onclick = sair;
   root.querySelector('[data-a=senha]').onclick = modalSenha;
-  ({ escalas: vEscalas, qlp: vQlp, mes: vMes, ferias: vFeriasSis, painel: vPainel, relacao: vRelacao, cadastro: vCadastro, importar: vImportar, usuarios: vUsuarios, regras: vRegras, propostas: vPropostas, resumo: vResumo })[S.view]($('#main'));
+  ({ escalas: vEscalas, qlp: vQlp, mes: vMes, ferias: vFeriasSis, painel: vPainel, relacao: vRelacao, choques: vChoques, cadastro: vCadastro, importar: vImportar, usuarios: vUsuarios, regras: vRegras, propostas: vPropostas, resumo: vResumo })[S.view]($('#main'));
 }
 function abrirModal(html, sm) {
   modal.innerHTML = `<div class="mdl${sm ? ' sm' : ''}" role="dialog" aria-modal="true">${html}</div>`;
@@ -1354,6 +1355,70 @@ function vRelacao(m) {
       const ws = X.utils.aoa_to_sheet([H].concat(rows)); ws['!cols'] = H.map((h, i) => ({ wch: i === 1 ? 34 : 16 }));
       const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Colaboradores');
       X.writeFile(wb, `GEF_colaboradores_${hj}_${L.length}.xlsx`);
+    });
+  };
+}
+
+/* ================= choques férias x escala ================= */
+/** Férias futuras cujo início cai no dia de folga da escala ou nos 2 dias antes dela (CLT art. 134, §3º). */
+function choquesDe(c, hj, lim) {
+  if (!c.escala) return [];
+  const L = feriasDe(c.matricula), out = [];
+  L.forEach(f => {
+    const ini = String(f.inicio || ''); if (!ini || ini < hj) return;
+    const antes = isoMaisDias(ini, -1);
+    if (L.some(g => g !== f && String(g.inicio) <= antes && String(g.fim || g.inicio) >= antes)) return;
+    const p = periodoNaData(c.escala, ini); if (!p) return;
+    const ds = [0, 1, 2].map(k => diaSemanaIso(isoMaisDias(ini, k)));
+    const ruins = ds.filter(i => !p.dias[i] || p.dias[i].tipo !== 'T');
+    if (!ruins.length) return;
+    out.push({ c, ini, fim: f.fim, ds, ruins, agora: ini <= lim, periodo: p });
+  });
+  return out;
+}
+function vChoques(m) {
+  const R = S.cho, vt = veTudo(), hj = hoje(), lim = limiteFerias(hj);
+  const todos = S.cols; arrumaH(R, todos);
+  const base = todos.filter(c => passaH(R, c));
+  const q = nrm(R.q);
+  const T = base.flatMap(c => choquesDe(c, hj, lim));
+  const L = T.filter(x => (!R.sit || (R.sit === 'agora' ? x.agora : !x.agora)) && (!R.sup || (R.sup === '-' ? !x.c.supervisor : x.c.supervisor === R.sup)) && (!q || nrm(x.c.nome + ' ' + x.c.matricula + ' ' + x.c.funcao).includes(q)))
+    .sort((a, b) => (b.agora - a.agora) || a.ini.localeCompare(b.ini) || a.c.revenda.localeCompare(b.c.revenda) || a.c.nome.localeCompare(b.c.nome));
+  const ag = T.filter(x => x.agora).length;
+  const dn = i => DIAS_SEMANA[i].toLowerCase(), mes = iso => MESES_NOME[+iso.slice(5, 7) - 1].toLowerCase() + '/' + iso.slice(2, 4);
+  const acao = x => x.agora && x.periodo.ate ? `Trocar a folga de ${x.ruins.map(dn).join(' e ')} neste período` : `Criar um período de ${mes(x.ini)} sem folga na ${x.ds.map(dn).join(', ')}`;
+  const sups = vt ? S.sups.filter(s => s.perfil !== 'DP') : [];
+  const porRev = uniq(T.map(x => x.c.revenda)).sort().map(rv => [rv, T.filter(x => x.c.revenda === rv).length, T.filter(x => x.c.revenda === rv && x.agora).length]);
+  m.innerHTML = `<section class="hero"><h2>Choque entre férias e escala</h2><p>As férias não podem começar no dia da folga nem nos 2 dias antes dela (CLT, art. 134, §3º). Aqui estão as férias programadas que caem nessa situação com a escala de hoje. Clique no nome para abrir a escala e ajustar a folga daquele mês.</p></section>
+    <section class="card"><div class="card-b" style="display:grid;gap:14px">
+      <div class="fx" style="padding:0;border:0">${cascataHtml(R, todos)}</div>
+      <div class="rs-k">${[['', 'Choques', T.length, T.length ? 'al' : ''], ['agora', 'Resolver agora (até ' + dataBr(lim) + ')', ag, ag ? 'al' : ''], ['depois', 'Para os próximos meses', T.length - ag, '']].map(([s, t, v, cl]) => `<div data-rk="${s}" style="cursor:pointer;${R.sit === s ? 'outline:2px solid #1446c8' : ''}" class="${cl}"><b>${v}</b><small>${t}</small></div>`).join('')}</div>
+      ${porRev.length ? `<div class="ovf"><table class="rs-m"><tr><th>Revenda</th><th>Choques</th><th>Resolver agora</th></tr>${porRev.map(([rv, n, a]) => `<tr><td><b>${esc(rv)}</b></td><td>${n}</td><td>${a || '–'}</td></tr>`).join('')}<tr class="tt"><td>Total</td><td>${T.length}</td><td>${ag}</td></tr></table></div>` : '<p class="msgbox">Nenhum choque: todas as férias programadas começam em dias liberados pela escala atual. 👍</p>'}
+    </div></section>
+    ${T.length ? `<section class="card"><div class="card-h"><h3>Lista <span class="hint">${L.length}</span></h3><button type="button" class="btn sm" data-rxls>${ic('xls')}Excel</button></div>
+      <div class="filt"><label class="f">Buscar<input data-r="q" value="${esc(R.q)}" placeholder="Nome, matrícula ou cargo"></label>
+        <label class="f">Prazo<select data-r="sit">${selOpts([['agora', 'Resolver agora'], ['depois', 'Próximos meses']], R.sit, 'Todos')}</select></label>
+        ${vt ? `<label class="f">Supervisor<select data-r="sup">${selOpts([['-', '— sem supervisor —']].concat(sups.map(x => [x.id, x.nome])), R.sup, 'Todos')}</select></label>` : ''}</div>
+      <div class="ovf"><table class="tb rs-l"><tr><th>Prazo</th><th>Nome</th><th>Cargo</th><th>Revenda</th>${vt ? '<th>Supervisor</th>' : ''}<th>Início das férias</th><th>Folga que choca</th><th>O que fazer</th></tr>
+        ${L.slice(0, 400).map(x => `<tr><td>${x.agora ? '<span class="tg th">AGORA</span>' : '<span class="tg">depois</span>'}</td><td><button type="button" class="lk" data-ed="${esc(x.c.matricula)}">${esc(x.c.nome)}</button><br><small class="hint">Matr. ${esc(codigoMatricula(x.c.matricula))}</small></td><td>${esc(x.c.funcao)}</td><td>${esc(x.c.revenda)}</td>${vt ? `<td>${esc(nomeSup(x.c.supervisor) || '—')}</td>` : ''}<td><b>${dataBr(x.ini)}</b> <small>${dn(x.ds[0])}</small></td><td>${x.ruins.map(dn).join(' e ')}</td><td><small>${esc(acao(x))}</small></td></tr>`).join('')}</table></div>
+      ${L.length > 400 ? '<p class="hint" style="padding:8px 16px">Mostrando 400. Baixe o Excel para ver todos.</p>' : ''}</section>` : ''}`;
+  m.onchange = e => { if (trataCascata(R, todos, e.target)) vChoques(m); };
+  m.querySelectorAll('[data-r]').forEach(el => {
+    const k2 = el.dataset.r;
+    if (k2 === 'q') el.oninput = e => { R.q = e.target.value; clearTimeout(R.t); R.t = setTimeout(() => { vChoques(m); const i = m.querySelector('[data-r=q]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
+    else el.onchange = e => { R[k2] = e.target.value; vChoques(m); };
+  });
+  m.onclick = e => {
+    const cz = e.target.closest('[data-rc], [data-ac=limpaf]'); if (cz && trataCascata(R, todos, cz)) return vChoques(m);
+    const kk = e.target.closest('[data-rk]'); if (kk) { R.sit = R.sit === kk.dataset.rk ? '' : kk.dataset.rk; return vChoques(m); }
+    const ed = e.target.closest('[data-ed]'); if (ed) return abrirEditor(ed.dataset.ed);
+    const x = e.target.closest('[data-rxls]'); if (x) ocupado(x, async () => {
+      const X = await loadXLSX();
+      const H = ['Prazo', 'Matrícula', 'Nome', 'Cargo', 'Revenda'].concat(vt ? ['Supervisor'] : []).concat(['Início das férias', 'Dia da semana', 'Folga que choca', 'O que fazer']);
+      const rows = L.map(y => [y.agora ? 'Resolver agora' : 'Próximos meses', codigoMatricula(y.c.matricula), y.c.nome, y.c.funcao, y.c.revenda].concat(vt ? [nomeSup(y.c.supervisor)] : []).concat([dataBr(y.ini), dn(y.ds[0]), y.ruins.map(dn).join(' e '), acao(y)]));
+      const ws = X.utils.aoa_to_sheet([H].concat(rows)); ws['!cols'] = H.map((h, i) => ({ wch: i === 2 ? 34 : i === H.length - 1 ? 50 : 16 }));
+      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Férias x Escala');
+      X.writeFile(wb, `GEF_ferias_x_escala_${hj}_${L.length}.xlsx`);
     });
   };
 }
