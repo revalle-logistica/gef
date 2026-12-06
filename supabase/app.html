@@ -2903,25 +2903,40 @@ const revsFer = () => uniq(FX.P.map(p => p.revenda));
 /* ---------- regras ---------- */
 const ferMapa = {};
 function feriadosRev(rev) { const k = rev + '|' + S.feriados.length; if (!ferMapa[k]) { const o = {}; feriadosDe(rev).filter(feriadoConta).forEach(f => { o[f.data] = f.descricao; }); ferMapa[k] = o; } return ferMapa[k]; }
-function inicioRuim(rev, iso) {
-  const w = diaSemanaIso(iso), F = feriadosRev(rev);
+/** A partir de 2028 o início das férias respeita as folgas reais da escala da pessoa (não só o domingo). */
+const FER_ESCALA_DESDE = '2028-01-01';
+function folgasEscala(mat, iso) {
+  if (!mat || iso < FER_ESCALA_DESDE) return null;
+  const c = S.cols.find(x => x.matricula === mat); if (!c || !c.escala) return null;
+  const ps = periodosDe(c.escala); if (!ps.length) return null;
+  const p = periodoNaData(c.escala, iso) || ps.slice().sort((a, b) => a.vigencia.localeCompare(b.vigencia)).pop();
+  const f = new Set(); (p.dias || []).forEach((d, i) => { if (!d || d.tipo !== 'T') f.add(i); });
+  return f.size ? f : null;
+}
+function inicioRuim(rev, iso, mat) {
+  const w = diaSemanaIso(iso), F = feriadosRev(rev), fs = folgasEscala(mat, iso);
   if (F[iso]) return 'cai em feriado (' + F[iso] + ')';
-  if (w === 6) return 'cai no domingo (folga)';
-  if (w === 4 || w === 5) return 'cai na ' + DIAS_SEMANA[w].toLowerCase() + ', nos 2 dias antes da folga de domingo';
+  if (fs) {
+    if (fs.has(w)) return 'cai no dia de folga da escala (' + DIAS_SEMANA[w].toLowerCase() + ')';
+    for (const k of [1, 2]) { const d = isoMaisDias(iso, k), wd = diaSemanaIso(d); if (fs.has(wd)) return 'cai nos 2 dias antes da folga da escala (' + DIAS_SEMANA[wd].toLowerCase() + ')'; }
+  } else {
+    if (w === 6) return 'cai no domingo (folga)';
+    if (w === 4 || w === 5) return 'cai na ' + DIAS_SEMANA[w].toLowerCase() + ', nos 2 dias antes da folga de domingo';
+  }
   for (const k of [1, 2]) { const d = isoMaisDias(iso, k); if (F[d]) return 'cai nos 2 dias antes do feriado ' + F[d] + ' (' + fdm(d) + ')'; }
   return '';
 }
-function diaBomPerto(rev, y, m, d) {
-  const dim = diasMes(y, m - 1); if (!inicioRuim(rev, isoDe(y, m, d))) return d;
-  for (let k = 1; k < dim; k++) for (const x of [d - k, d + k]) if (x >= 1 && x <= dim && !inicioRuim(rev, isoDe(y, m, x))) return x;
+function diaBomPerto(rev, y, m, d, mat) {
+  const dim = diasMes(y, m - 1); if (!inicioRuim(rev, isoDe(y, m, d), mat)) return d;
+  for (let k = 1; k < dim; k++) for (const x of [d - k, d + k]) if (x >= 1 && x <= dim && !inicioRuim(rev, isoDe(y, m, x), mat)) return x;
   return d;
 }
-function diaBomDesde(rev, iso) { for (let k = 0; k < 20; k++) { const d = isoMaisDias(iso, k); if (!inicioRuim(rev, d)) return d; } return iso; }
+function diaBomDesde(rev, iso, mat) { for (let k = 0; k < 20; k++) { const d = isoMaisDias(iso, k); if (!inicioRuim(rev, d, mat)) return d; } return iso; }
 const plano = p => (p.plano !== null && p.plano !== undefined) ? p.plano : p.ano !== FX.ano ? sugNoAno(p) : (p.sugestao || []);
 /** Período que veio do ano anterior: a sugestão vai para os mesmos meses do ano que está aberto na tela (sem passar do prazo). */
 function sugNoAno(p) {
   const y = +FX.ano;
-  return (p.sugestao || []).map(x => { let ini = y + x.ini.slice(4); if (ini.slice(5) === '02-29') ini = y + '-02-28'; if (ini > p.prazo) ini = isoDe(y, 1, diaBomPerto(p.revenda, y, 1, 4)); return { ini, dias: x.dias }; });
+  return (p.sugestao || []).map(x => { let ini = y + x.ini.slice(4); if (ini.slice(5) === '02-29') ini = y + '-02-28'; if (ini > p.prazo) ini = isoDe(y, 1, diaBomPerto(p.revenda, y, 1, 4, p.matricula)); return { ini, dias: x.dias }; });
 }
 const editado = p => p.plano !== null && p.plano !== undefined;
 /** Decidido não tirar férias deste período no ano em tela (fica para o ano seguinte, dentro do prazo). */
@@ -2953,7 +2968,7 @@ function alertasF(p, pl) {
     tot += x.dias; const fim = fimDe(x), pre = pl.length > 1 ? (i + 1) + 'º: ' : '';
     if (fim > p.prazo) a.push(['c', pre + 'termina depois do prazo final (' + dataBr(p.prazo) + ')']);
     if (x.ini <= p.fimAq) a.push(['c', pre + 'começa antes de completar o aquisitivo (' + dataBr(p.fimAq) + ')']);
-    const r = inicioRuim(p.revenda, x.ini); if (r) a.push(['c', pre + 'início ' + dataBr(x.ini) + ' ' + r]);
+    const r = inicioRuim(p.revenda, x.ini, p.matricula); if (r) a.push(['c', pre + 'início ' + dataBr(x.ini) + ' ' + r]);
     if (LOGIST.includes(p.area) && x.ini.slice(0, 4) === FX.ano && pk[+x.ini.slice(5, 7) - 1]) a.push(['w', pre + 'mês de pico de volume']);
   });
   if (pl.length === 2 && !(Math.max(pl[0].dias, pl[1].dias) >= 14 && Math.min(pl[0].dias, pl[1].dias) >= 5)) a.push(['c', 'divisão inválida (um período com 14 dias ou mais e o outro com pelo menos 5)']);
@@ -3172,7 +3187,7 @@ function editorPeriodo(p, base) {
   let h = `<div class="fx-ed"><div class="lbl">Quantos dias? <span class="hint">· saldo deste período: ${saldoF(p)} dias</span>${S.user.perfil === 'ADMIN' ? ' <button type="button" class="fx-lk" data-fxa="saldo">corrigir saldo</button>' : ''}</div><div class="chips" style="padding:0">${opcoesDias(p).map(([k, l]) => `<button type="button" class="chip" data-fxmodoed="${k}" aria-pressed="${e.modo === k}">${l}</button>`).join('')}</div>
     <div class="lbl">${ehDiv(e.modo) ? `1º período (${partesModo(e.modo, saldoF(p))[0]} dias): mês` : 'Mês de início'} <span class="hint">· número = quantos da equipe já estão fora · borda laranja = pico de volume</span></div>${linhaM(0)}`;
   if (ehDiv(e.modo)) h += `<div class="lbl">2º período (${partesModo(e.modo, saldoF(p))[1]} dias): mês</div>${linhaM(1)}`;
-  if (e.ms[0]) h += `<div class="lbl">Dia de início${ehDiv(e.modo) ? ' (1º período)' : ''} <span class="hint">· riscado = não pode começar (domingo, sexta/sábado antes da folga, feriado ou 2 dias antes)</span></div>` + calendarioF(p, 0, e.ms[0], e.d[0]);
+  if (e.ms[0]) h += `<div class="lbl">Dia de início${ehDiv(e.modo) ? ' (1º período)' : ''} <span class="hint">· riscado = não pode começar (dia de folga ou 2 dias antes dela, feriado ou 2 dias antes)</span></div>` + calendarioF(p, 0, e.ms[0], e.d[0]);
   if (ehDiv(e.modo) && e.ms[1]) h += '<div class="lbl">Dia de início (2º período)</div>' + calendarioF(p, 1, e.ms[1], e.d[1]);
   h += `<div class="lbl">Fica assim</div><div class="fx-per">${pl.length ? perTxt(pl) : 'escolha o mês'}</div>`;
   if (pl.length) h += mesmaFuncao(p, pl);
@@ -3193,7 +3208,7 @@ function calendarioF(p, k, m, dSel) {
   const y = FX.ed && FX.ed.ys ? FX.ed.ys[k] : +FX.ano, dim = diasMes(y, m - 1), F = feriadosRev(p.revenda), first = (diaSemanaIso(isoDe(y, m, 1)) + 1) % 7;
   let h = '<div class="fx-cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="cw">${x}</span>`).join('') + '<span></span>'.repeat(first);
   for (let d = 1; d <= dim; d++) {
-    const iso = isoDe(y, m, d), bad = inicioRuim(p.revenda, iso), fora = !(iso > p.fimAq && iso <= ultimoInicio(p));
+    const iso = isoDe(y, m, d), bad = inicioRuim(p.revenda, iso, p.matricula), fora = !(iso > p.fimAq && iso <= ultimoInicio(p));
     h += `<button type="button" class="cd ${bad ? 'bad' : ''} ${fora && !bad ? 'ow' : ''} ${F[iso] ? 'fer' : ''} ${d === dSel ? 'on' : ''}" data-fxck="${k}" data-fxcd="${d}" ${bad ? 'disabled' : ''} title="${esc(bad || (F[iso] ? 'Feriado: ' + F[iso] : '') || (fora ? 'fora da janela do período' : 'pode começar'))}">${d}</button>`;
   }
   return h + '</div>';
@@ -3570,14 +3585,14 @@ function ligaFerias(m) {
     if (d.fxtm && travado(p)) { iniciaEdicao(p); return renderFerias(); }
     if (d.fxtm) {
       const mm = +d.fxtm, y = +FX.ano; let pl = JSON.parse(JSON.stringify(plano(p)));
-      if (!pl.length) pl = [{ ini: isoDe(y, mm, diaBomPerto(p.revenda, y, mm, 1)), dias: Math.min(30, Math.max(p.saldo || 30, 5)) }];
-      else { if (pl[0].ini.slice(0, 7) === isoDe(y, mm, 1).slice(0, 7) && pl.length === 1) return; const dd = Math.min(+pl[0].ini.slice(8, 10), diasMes(y, mm - 1)); pl[0].ini = isoDe(y, mm, diaBomPerto(p.revenda, y, mm, dd)); }
+      if (!pl.length) pl = [{ ini: isoDe(y, mm, diaBomPerto(p.revenda, y, mm, 1, p.matricula)), dias: Math.min(30, Math.max(p.saldo || 30, 5)) }];
+      else { if (pl[0].ini.slice(0, 7) === isoDe(y, mm, 1).slice(0, 7) && pl.length === 1) return; const dd = Math.min(+pl[0].ini.slice(8, 10), diasMes(y, mm - 1)); pl[0].ini = isoDe(y, mm, diaBomPerto(p.revenda, y, mm, dd, p.matricula)); }
       pl.sort((a, c) => a.ini.localeCompare(c.ini)); FX.ed = null;
       return salvaPeriodo(p, { plano: mesmoQueSugestao(p, pl) ? null : pl, conf: true }, '✓ ' + p.nome.split(' ')[0] + ': início em ' + MESES[mm - 1]);
     }
     if (d.fxmodoed) { FX.ed.modo = d.fxmodoed; if (ehDiv(FX.ed.modo) && !FX.ed.ms[1] && FX.ed.ms[0]) FX.ed.ms[1] = Math.min(12, FX.ed.ms[0] + 3); return renderFerias(); }
     if (d.fxyk !== undefined) { const k = +d.fxyk; FX.ed.ys[k] = +d.fxyy; FX.ed.ms[k] = 0; return renderFerias(); }
-    if (d.fxmk !== undefined) { const k = +d.fxmk, mm = +d.fxmm, y = FX.ed.ys[k]; FX.ed.ms[k] = mm; FX.ed.d[k] = diaBomPerto(p.revenda, y, mm, Math.min(FX.ed.d[k] || 1, diasMes(y, mm - 1))); return renderFerias(); }
+    if (d.fxmk !== undefined) { const k = +d.fxmk, mm = +d.fxmm, y = FX.ed.ys[k]; FX.ed.ms[k] = mm; FX.ed.d[k] = diaBomPerto(p.revenda, y, mm, Math.min(FX.ed.d[k] || 1, diasMes(y, mm - 1)), p.matricula); return renderFerias(); }
     if (d.fxcd) { FX.ed.d[+d.fxck] = +d.fxcd; return renderFerias(); }
   };
 }
