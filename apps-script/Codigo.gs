@@ -53,6 +53,7 @@ const CFG_PADRAO = [
   ['FERIAS_ANTECEDENCIA', '45', 'Dias mínimos de antecedência do início das férias para pedir alteração'],
   ['TRAVA_ESCALA', 'S', 'Escala em ciclos de 2 meses (dez–jan, fev–mar…): o supervisor só altera o próximo ciclo, do dia 1 ao dia-limite do último mês do ciclo atual (S/N)'],
   ['TRAVA_ESCALA_DIA', '10', 'Dia-limite do mês para alterar a escala do próximo ciclo'],
+  ['ESCALA_PEDIDOS', '[]', 'Pedidos dos supervisores para liberar a alteração da escala fora da janela'],
   ['ESCALA_LIBERACOES', '{}', 'Colaboradores liberados pelo administrador/DP para alterar a escala fora da janela (por matrícula, com data final)'],
   ['PRAZO_DIA_MES', '', 'Todo mês, até este dia, as escalas do mês seguinte devem estar liberadas ao DP (1 a 28; vazio = sem prazo mensal)'],
   ['LIMITE_SEMANAL_TRANSICAO', '42', 'Horas semanais máximas na transição'],
@@ -150,6 +151,8 @@ function rotas_() {
   salvarAjustesLote: { f: salvarAjustesLote_ },
   replicarSemana: { f: replicarSemana_ },
   liberarEdicao: { f: liberarEdicao_, admin: true, dp: true },
+  pedirLiberacao: { f: pedirLiberacao_ },
+  decidirLiberacao: { f: decidirLiberacao_, admin: true, dp: true },
   removerFeriado: { f: removerFeriado_, admin: true },
   converterPlanilha: { f: converterPlanilha_, admin: true, dp: true },
   salvarConfig: { f: salvarConfig_, admin: true, dp: true },
@@ -349,7 +352,8 @@ function carregar_(u) {
   const ajustes = ler_('Ajustes').filter(function (a) { return vis[a.matricula] && a.data >= desde; }).map(function (a) { return { matricula: a.matricula, data: a.data, tipo: a.tipo, ent: a.ent, sai: a.sai, int: +a.int || 0 }; });
   const revsU = uniq_(cols.map(function (c) { return c.revenda; }));
   const qlp = ler_('QLP').filter(function (q) { return veTudo_(u) || revsU.indexOf(q.revenda) >= 0; }).map(qlpPublico_);
-  const r = { usuario: publico_(u), cfg: cfg, colaboradores: cols, ferias: ferias, feriados: feriados, ajustes: ajustes, qlp: qlp, propostas: propostasDoUsuario_(u, vis) };
+  const cfgP = Object.assign({}, cfg); delete cfgP.ESCALA_PEDIDOS;
+  const r = { usuario: publico_(u), cfg: cfgP, pedidosLib: pedidosVisiveis_(u, cfg), colaboradores: cols, ferias: ferias, feriados: feriados, ajustes: ajustes, qlp: qlp, propostas: propostasDoUsuario_(u, vis) };
   if (u.perfil === 'ANALISTA') { const ids = {}; cols.forEach(function (c) { if (c.supervisor) ids[c.supervisor] = 1; }); r.supervisores = ler_('Usuarios').filter(function (x) { return ids[x.id]; }).map(function (x) { return { id: x.id, nome: x.nome, perfil: x.perfil, revendas: [] }; }); }
   if (veTudo_(u)) {
     r.sincFerias = parse_(PropertiesService.getScriptProperties().getProperty('FERIAS_SINC'), null);
@@ -589,12 +593,81 @@ function liberarEdicao_(u, d) {
     const o = parse_(l && l.valor, {}), h = hoje_(), ate = isoMaisDias(h, Math.max(0, dias - 1));
     Object.keys(o).forEach(function (k) { if (!o[k] || o[k].ate < h) delete o[k]; });
     mats.forEach(function (m) { if (dias) o[m] = { ate: ate, por: u.nome }; else delete o[m]; });
+    if (dias) {
+      const pl = pedidos_(cfg_()); let mud = false;
+      pl.forEach(function (p) { if (p.status === 'PENDENTE' && mats.indexOf(p.matricula) >= 0) { Object.assign(p, { status: 'LIBERADO', decididoPor: u.nome, decididoEm: agora_() }); mud = true; } });
+      if (mud) gravaPedidos_(pl);
+    }
     const v = JSON.stringify(o);
     if (l) { l.valor = v; gravarLinha_('Config', l); }
     else gravarLinha_('Config', { chave: 'ESCALA_LIBERACOES', valor: v, descricao: 'Liberações para alterar a escala fora da janela' });
     log_(u, mats.length === 1 ? mats[0] : '', dias ? 'liberou alteração da escala' : 'tirou liberação da escala', mats.join(',') + (dias ? ' · até ' + ate : ''));
     return { liberacoes: o };
   });
+}
+
+/* ---- pedidos de liberação (supervisor pede; admin/DP decidem) ---- */
+function pedidos_(cfg) { const l = parse_((cfg || cfg_()).ESCALA_PEDIDOS, []); return Array.isArray(l) ? l : []; }
+function gravaPedidos_(lst) {
+  const lim = isoMaisDias(hoje_(), -60);
+  lst = lst.filter(function (p) { return p.status === 'PENDENTE' || String(p.em).slice(0, 10) >= lim; });
+  const cfgL = ler_('Config'), l = cfgL.filter(function (x) { return x.chave === 'ESCALA_PEDIDOS'; })[0], v = JSON.stringify(lst);
+  if (l) { l.valor = v; gravarLinha_('Config', l); } else gravarLinha_('Config', { chave: 'ESCALA_PEDIDOS', valor: v, descricao: 'Pedidos de liberação da escala' });
+  return lst;
+}
+/** Admin/DP: pendentes + decididos nos últimos 7 dias. Supervisor: os dele. */
+function pedidosVisiveis_(u, cfg) {
+  const lim = isoMaisDias(hoje_(), -7);
+  return pedidos_(cfg).filter(function (p) { return veTudo_(u) ? (p.status === 'PENDENTE' || String(p.decididoEm || '').slice(0, 10) >= lim) : p.porId === u.id; });
+}
+function emailsGestao_() {
+  return ler_('Usuarios').filter(function (x) { return x.status === 'ATIVO' && (x.perfil === 'ADMIN' || x.perfil === 'DP'); }).map(emailDe_).filter(String);
+}
+function pedirLiberacao_(u, d) {
+  if (u.perfil !== 'SUPERVISOR') throw new Error('Só o supervisor pede liberação (administrador já pode alterar).');
+  const c = achaColab_(u, d.matricula), motivo = String(d.motivo || '').trim().slice(0, 500);
+  if (motivo.length < 5) throw new Error('Explique o motivo da alteração.');
+  const cfg = cfg_();
+  if (!travaEscala_(u, c, [String(d.data || hoje_())], null, cfg) && !travaEscala_(u, c, [hoje_()], null, cfg)) throw new Error('A escala de ' + c.nome + ' não está travada para você: pode alterar direto.');
+  const p = comLock_(function () {
+    const lst = pedidos_(cfg_());
+    let p = lst.filter(function (x) { return x.status === 'PENDENTE' && x.matricula === c.matricula; })[0];
+    if (!p) { p = { id: Utilities.getUuid().slice(0, 8), matricula: c.matricula, nome: c.nome, revenda: c.revenda, status: 'PENDENTE' }; lst.push(p); }
+    Object.assign(p, { porId: u.id, por: u.nome, motivo: motivo, em: agora_() });
+    gravaPedidos_(lst);
+    log_(u, c.matricula, 'pediu liberação da escala', motivo);
+    return p;
+  });
+  const para = emailsGestao_(), cf = cfg_(), link = cf.LINK_SISTEMA || '';
+  if (para.length) try {
+    MailApp.sendEmail({ to: para.join(','), subject: 'GEF · pedido de liberação da escala: ' + c.nome, name: 'GEF · ' + (cf.EMPRESA || 'Revalle'),
+      htmlBody: '<p><b>' + h_(u.nome) + '</b> pediu liberação para alterar a escala de <b>' + h_(c.nome) + '</b> (' + h_(c.revenda) + ', ' + h_(c.funcao) + ').</p>' +
+        '<p style="background:#fff7e6;border-left:4px solid #e8a317;padding:8px 12px;border-radius:6px"><b>Motivo:</b> ' + h_(motivo) + '</p>' +
+        '<p>Para liberar ou recusar, entre no <a href="' + h_(link) + '">GEF</a> → <b>Escalas</b> → aviso <b>Pedidos de liberação</b>.</p>' });
+  } catch (e) { /* e-mail não impede o pedido */ }
+  return p;
+}
+/** d = {id, aprovar, dias?, obs?} */
+function decidirLiberacao_(u, d) {
+  const aprovar = !!d.aprovar, dias = Math.min(30, Math.max(1, parseInt(d.dias, 10) || 7));
+  const p = comLock_(function () {
+    const lst = pedidos_(cfg_()), p = lst.filter(function (x) { return x.id === String(d.id); })[0];
+    if (!p) throw new Error('Pedido não encontrado.');
+    if (p.status !== 'PENDENTE') throw new Error('Esse pedido já foi decidido por ' + p.decididoPor + '.');
+    Object.assign(p, { status: aprovar ? 'LIBERADO' : 'RECUSADO', decididoPor: u.nome, decididoEm: agora_(), obs: String(d.obs || '').slice(0, 300) });
+    gravaPedidos_(lst);
+    log_(u, p.matricula, aprovar ? 'liberou pedido de escala' : 'recusou pedido de escala', p.por + (p.obs ? ' · ' + p.obs : ''));
+    return p;
+  });
+  const r = aprovar ? liberarEdicao_(u, { matriculas: [p.matricula], dias: dias }) : { liberacoes: parse_(cfg_().ESCALA_LIBERACOES, {}) };
+  if (aprovar) p.ate = r.liberacoes[p.matricula] && r.liberacoes[p.matricula].ate;
+  const sup = ler_('Usuarios').filter(function (x) { return x.id === p.porId; })[0], para = emailDe_(sup), cf = cfg_();
+  if (para) try {
+    MailApp.sendEmail({ to: para, subject: 'GEF · escala de ' + p.nome + ': ' + (aprovar ? 'liberada' : 'pedido recusado'), name: 'GEF · ' + (cf.EMPRESA || 'Revalle'),
+      htmlBody: aprovar ? '<p>' + h_(u.nome) + ' liberou você para alterar a escala de <b>' + h_(p.nome) + '</b> até <b>' + brData_(p.ate) + '</b>.</p>' + (p.obs ? '<p>Obs.: ' + h_(p.obs) + '</p>' : '')
+        : '<p>' + h_(u.nome) + ' recusou o pedido para alterar a escala de <b>' + h_(p.nome) + '</b>.</p>' + (p.obs ? '<p>Motivo: ' + h_(p.obs) + '</p>' : '') });
+  } catch (e) { /* segue */ }
+  return { pedido: p, liberacoes: r.liberacoes };
 }
 
 /**

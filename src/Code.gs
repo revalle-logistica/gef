@@ -50,6 +50,7 @@ const CFG_PADRAO = [
   ['FERIAS_ANTECEDENCIA', '45', 'Dias mínimos de antecedência do início das férias para pedir alteração'],
   ['TRAVA_ESCALA', 'S', 'Escala em ciclos de 2 meses (dez–jan, fev–mar…): o supervisor só altera o próximo ciclo, do dia 1 ao dia-limite do último mês do ciclo atual (S/N)'],
   ['TRAVA_ESCALA_DIA', '10', 'Dia-limite do mês para alterar a escala do próximo ciclo'],
+  ['ESCALA_PEDIDOS', '[]', 'Pedidos dos supervisores para liberar a alteração da escala fora da janela'],
   ['ESCALA_LIBERACOES', '{}', 'Colaboradores liberados pelo administrador/DP para alterar a escala fora da janela (por matrícula, com data final)'],
   ['PRAZO_DIA_MES', '', 'Todo mês, até este dia, as escalas do mês seguinte devem estar liberadas ao DP (1 a 28; vazio = sem prazo mensal)'],
   ['LIMITE_SEMANAL_TRANSICAO', '42', 'Horas semanais máximas na transição'],
@@ -147,6 +148,8 @@ function rotas_() {
   salvarAjustesLote: { f: salvarAjustesLote_ },
   replicarSemana: { f: replicarSemana_ },
   liberarEdicao: { f: liberarEdicao_, admin: true, dp: true },
+  pedirLiberacao: { f: pedirLiberacao_ },
+  decidirLiberacao: { f: decidirLiberacao_, admin: true, dp: true },
   removerFeriado: { f: removerFeriado_, admin: true },
   converterPlanilha: { f: converterPlanilha_, admin: true, dp: true },
   salvarConfig: { f: salvarConfig_, admin: true, dp: true },
@@ -346,7 +349,8 @@ function carregar_(u) {
   const ajustes = ler_('Ajustes').filter(function (a) { return vis[a.matricula] && a.data >= desde; }).map(function (a) { return { matricula: a.matricula, data: a.data, tipo: a.tipo, ent: a.ent, sai: a.sai, int: +a.int || 0 }; });
   const revsU = uniq_(cols.map(function (c) { return c.revenda; }));
   const qlp = ler_('QLP').filter(function (q) { return veTudo_(u) || revsU.indexOf(q.revenda) >= 0; }).map(qlpPublico_);
-  const r = { usuario: publico_(u), cfg: cfg, colaboradores: cols, ferias: ferias, feriados: feriados, ajustes: ajustes, qlp: qlp, propostas: propostasDoUsuario_(u, vis) };
+  const cfgP = Object.assign({}, cfg); delete cfgP.ESCALA_PEDIDOS;
+  const r = { usuario: publico_(u), cfg: cfgP, pedidosLib: pedidosVisiveis_(u, cfg), colaboradores: cols, ferias: ferias, feriados: feriados, ajustes: ajustes, qlp: qlp, propostas: propostasDoUsuario_(u, vis) };
   if (u.perfil === 'ANALISTA') { const ids = {}; cols.forEach(function (c) { if (c.supervisor) ids[c.supervisor] = 1; }); r.supervisores = ler_('Usuarios').filter(function (x) { return ids[x.id]; }).map(function (x) { return { id: x.id, nome: x.nome, perfil: x.perfil, revendas: [] }; }); }
   if (veTudo_(u)) {
     r.sincFerias = parse_(PropertiesService.getScriptProperties().getProperty('FERIAS_SINC'), null);

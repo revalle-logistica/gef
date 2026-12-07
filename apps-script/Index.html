@@ -254,7 +254,7 @@ table.mt{border-collapse:separate;border-spacing:0;font-size:12px;min-width:100%
 .fx-nm b{font-size:15px}.fx-meta{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px}.fx-meta span{font-size:11.5px;background:var(--sunk);border:1px solid var(--ln);border-radius:99px;padding:1px 8px;color:var(--mut)}.fx-meta span.er{background:var(--ers);color:var(--er)}
 .fx-pbk{display:grid;grid-template-columns:1fr auto;gap:10px;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin-top:8px;background:var(--sf)}.fx-pbk.ok{background:var(--oks);border-color:#bfe3cf}.fx-pbk.wn{border-color:#f3b7b0}
 .fx-pbk>.fx-ed{grid-column:1/-1}
-.fx-aq{font-size:12px;color:var(--mut)}.tg.er{background:var(--er);color:#fff}
+.fx-aq{font-size:12px;color:var(--mut)}.tg.er{background:var(--er);color:#fff}.tg.ok{background:var(--ok);color:#fff}
 .fx-tlw{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .fx-tl{display:flex;gap:2px;align-items:center}.fx-tl .yr{font:800 10px var(--fd);color:var(--fa);width:16px}.fx-tl.nx{opacity:.55;margin-top:2px}
 .tm{width:30px;height:24px;border:1px solid var(--ln);border-radius:5px;background:var(--sf);font-size:10.5px;font-weight:700;display:grid;place-items:center;cursor:pointer;padding:0;color:var(--mut)}
@@ -600,7 +600,7 @@ async function sair() { try { await call('logout'); } catch (e) { /* ok */ } S.t
 
 async function carregar() {
   const r = await call('carregar');
-  S.user = r.usuario; S.cfg = r.cfg; S.pend = r.pendentes || 0;
+  S.user = r.usuario; S.cfg = r.cfg; S.pedLib = r.pedidosLib || []; S.pend = r.pendentes || 0;
   S.allRevs = r.todasRevendas || []; S.allSets = r.todosSetores || []; S.sups = r.supervisores || []; S.propostas = r.propostas || []; S.sincFerias = r.sincFerias || null;
   S.qlp = r.qlp || []; S.ferias = r.ferias || []; S.feriados = r.feriados || []; S.ajustes = r.ajustes || [];
   if (!S.semana) { const h = hoje(), i = inicioEscala(S.cfg) || h; S.semana = inicioSemana(h > i ? h : i); }
@@ -840,7 +840,7 @@ function vEscalas(m) {
     return;
   }
   m.innerHTML = `<section class="card">
-    ${avisoJanela()}<div class="esc-top">${barraSemana()}<label class="busca">${ic('search')}<input type="search" data-f="q" value="${esc(f.q)}" placeholder="Buscar nome, matrícula ou função" aria-label="Buscar"></label></div>
+    ${avisoPedidos()}${avisoJanela()}<div class="esc-top">${barraSemana()}<label class="busca">${ic('search')}<input type="search" data-f="q" value="${esc(f.q)}" placeholder="Buscar nome, matrícula ou função" aria-label="Buscar"></label></div>
     <div class="fx" id="fbar"></div>
     <div class="acts" id="acts"></div>
     <div class="ls" id="ls"></div></section>`;
@@ -849,6 +849,7 @@ function vEscalas(m) {
   m.onclick = e => {
     const t = e.target.closest('button, [data-chip]');
     if (!t) return;
+    if (t.hasAttribute('data-verped')) return abrirPedidos(() => vEscalas(m));
     if (trataFiltro(t)) lista();
     else if (t.dataset.chip !== undefined) { const k = t.dataset.chip; if (k === 'tele') f.tele = f.tele ? '' : 'S'; else if (k === 'ferias' || k === 'feriado') f.ext = f.ext === k ? '' : k; else f.st = k; lista(); }
     else if (t.dataset.link) abrirLink(t.dataset.link);
@@ -958,6 +959,51 @@ function avisoJanela() {
   return j.aberta
     ? `<div class="msgbox ok jan">✏️ <b>Janela aberta:</b> até ${br(j.limite)} dá para alterar a escala de <b>${esc(j.prox.nome)}</b>. A escala atual (${esc(j.atual.nome)}) está fechada.</div>`
     : `<div class="msgbox jan">🔒 <b>Escala de ${esc(j.atual.nome)} fechada.</b> A de ${esc(j.prox.nome)} poderá ser alterada de ${br(j.abre)} a ${br(j.limite)}. Colaborador novo (sem escala) pode ser lançado a qualquer momento.</div>`;
+}
+const pedPend = mat => (S.pedLib || []).find(p => p.status === 'PENDENTE' && p.matricula === mat);
+/** Bloco "Pedir liberação" (supervisor) dentro de um aviso de trava. */
+function htmlPedir(c) {
+  if (!S.user || S.user.perfil !== 'SUPERVISOR') return '';
+  const p = pedPend(c.matricula);
+  if (p) return `<div style="margin-top:6px">⏳ Pedido de liberação enviado em ${esc(dh(p.em))}. Aguardando o administrador ou o DP.</div>`;
+  return `<div class="pedlib" style="margin-top:6px"><button type="button" class="btn sm" data-pedir>🙋 Pedir liberação</button>
+    <div data-pedf style="display:none;margin-top:6px"><textarea rows="2" maxlength="500" data-pedm placeholder="Motivo (ex.: colaborador mudou de rota, troca de turno aprovada…)" style="width:100%"></textarea>
+    <button type="button" class="btn sm pr" data-pedenv style="margin-top:6px">Enviar pedido</button></div></div>`;
+}
+function ligaPedir(box, c, depois) {
+  const b = box.querySelector('[data-pedir]'); if (!b) return;
+  b.onclick = () => { b.style.display = 'none'; box.querySelector('[data-pedf]').style.display = ''; box.querySelector('[data-pedm]').focus(); };
+  const e = box.querySelector('[data-pedenv]');
+  e.onclick = () => ocupado(e, async () => {
+    const p = await call('pedirLiberacao', { matricula: c.matricula, motivo: box.querySelector('[data-pedm]').value });
+    S.pedLib = (S.pedLib || []).filter(x => x.id !== p.id).concat([p]);
+    toast('Pedido enviado. O administrador e o DP recebem por e-mail; quando liberarem, você consegue alterar.'); depois && depois();
+  });
+}
+/** Aviso para admin/DP com os pedidos pendentes. */
+function avisoPedidos() {
+  if (!veTudo()) return '';
+  const n = (S.pedLib || []).filter(p => p.status === 'PENDENTE').length;
+  return n ? `<div class="msgbox er jan" style="display:flex;align-items:center;gap:10px">🙋 <span><b>${n} pedido${n > 1 ? 's' : ''} de liberação</b> de escala aguardando você.</span><span style="flex:1"></span><button type="button" class="btn sm pr" data-verped>Ver pedidos</button></div>` : '';
+}
+function abrirPedidos(depois) {
+  const L = (S.pedLib || []).slice().sort((a, b) => (a.status === 'PENDENTE' ? 0 : 1) - (b.status === 'PENDENTE' ? 0 : 1) || String(b.em).localeCompare(String(a.em)));
+  const st = p => p.status === 'PENDENTE' ? '<span class="tg">Aguardando</span>' : p.status === 'LIBERADO' ? `<span class="tg ok">Liberado por ${esc(p.decididoPor)}</span>` : `<span class="tg er">Recusado por ${esc(p.decididoPor)}</span>`;
+  abrirModal(`<div class="mdl-h"><div><h2>Pedidos de liberação da escala</h2><small>Liberar deixa o supervisor alterar a escala daquela pessoa por 7 dias</small></div><button type="button" class="x" data-x aria-label="Fechar">×</button></div>
+    <div class="mdl-b ovf">${L.length ? `<table class="tb"><tr><th>Colaborador</th><th>Supervisor</th><th>Motivo</th><th></th></tr>${L.map(p => `<tr><td><b>${esc(p.nome)}</b><br><small>${esc(codigoMatricula(p.matricula))} · ${esc(p.revenda || '')}</small></td><td>${esc(p.por)}<br><small>${esc(dh(p.em))}</small></td><td>${esc(p.motivo)}</td>
+      <td style="white-space:nowrap">${p.status === 'PENDENTE' ? `<button type="button" class="btn sm pr" data-pdec="${esc(p.id)}" data-ok="1">Liberar 7 dias</button> <button type="button" class="btn sm" data-pdec="${esc(p.id)}" data-ok="">Recusar</button>` : st(p)}</td></tr>`).join('')}</table>` : '<p class="hint">Nenhum pedido.</p>'}</div>
+    <div class="mdl-f"><span style="flex:1"></span><button type="button" class="btn" data-x>Fechar</button></div>`);
+  modal.querySelectorAll('[data-pdec]').forEach(b => b.onclick = () => {
+    const ok = !!b.dataset.ok, obs = ok ? '' : (prompt('Motivo da recusa (vai para o supervisor):') || '');
+    if (!ok && !obs.trim()) return toast('Informe o motivo da recusa.', true);
+    ocupado(b, async () => {
+      const r = await call('decidirLiberacao', { id: b.dataset.pdec, aprovar: ok, dias: 7, obs });
+      S.cfg.ESCALA_LIBERACOES = JSON.stringify(r.liberacoes);
+      S.pedLib = S.pedLib.map(x => x.id === r.pedido.id ? r.pedido : x);
+      toast(ok ? `Liberado: o supervisor pode alterar a escala de <b>${esc(r.pedido.nome)}</b> até ${dataBr(r.pedido.ate)}.` : 'Pedido recusado. O supervisor recebe o motivo por e-mail.');
+      abrirPedidos(depois); depois && depois();
+    });
+  });
 }
 function vigPadrao() { const h = hoje(), i = inicioEscala(S.cfg) || h; return h > i ? h : i; }
 function escalaPadrao() { return { vigencia: vigPadrao(), dias: semanaModelo(5, S.cfg.PADRAO_ENTRADA, S.cfg.PADRAO_SAIDA, S.cfg.PADRAO_INTERVALO) }; }
@@ -1225,17 +1271,21 @@ function travaEd() {
   let h = '';
   if (tvSup) {
     h = `<div class="msgbox er">🔒 ${esc(tvSup)} ${gere ? '<b>O supervisor não consegue alterar.</b>' : 'Fora da janela, só o administrador ou o DP liberam.'}
+      ${!gere ? htmlPedir(c) : pedPend(c.matricula) ? `<div style="margin-top:6px">🙋 <b>${esc(pedPend(c.matricula).por)}</b> pediu liberação: “${esc(pedPend(c.matricula).motivo)}”</div>` : ''}
       ${!gere && j.aberta ? `<div style="margin-top:6px"><button type="button" class="btn sm pr" data-trvnovo>Alterar a partir de ${br(j.prox.ini)} (${esc(j.prox.nome)})</button></div>` : ''}
       ${gere ? `<div style="margin-top:6px"><button type="button" class="btn sm" data-trvlib="7">Liberar o supervisor por 7 dias</button></div>` : ''}</div>`;
   } else if (lib) h = `<div class="msgbox ok">🔓 Liberado para alterar até ${br(lib.ate)} (por ${esc(lib.por)}).${gere ? ' <button type="button" class="fx-lk" data-trvlib="0">Tirar liberação</button>' : ''}</div>`;
   w.innerHTML = h;
   if (tv) modal.querySelectorAll('[data-salvar],[data-propor]').forEach(b => { b.disabled = true; b.title = tv; });
   const del = modal.querySelector('[data-perdel]'); if (del && travaUI(c, [S.ed.vigOrig])) del.style.display = 'none';
+  ligaPedir(w, c, travaEd);
   const bn = w.querySelector('[data-trvnovo]');
   if (bn) bn.onclick = () => { S.ed.e = { vigencia: j.prox.ini, ate: '', dias: JSON.parse(JSON.stringify(S.ed.e.dias)) }; S.ed.vigOrig = ''; S.ed.sujo = true; desenhaEditor(); };
   w.querySelectorAll('[data-trvlib]').forEach(b => b.onclick = () => ocupado(b, async () => {
     const r = await call('liberarEdicao', { matriculas: [c.matricula], dias: +b.dataset.trvlib });
-    S.cfg.ESCALA_LIBERACOES = JSON.stringify(r.liberacoes); travaEd();
+    S.cfg.ESCALA_LIBERACOES = JSON.stringify(r.liberacoes);
+    if (+b.dataset.trvlib) S.pedLib = (S.pedLib || []).map(p => p.status === 'PENDENTE' && p.matricula === c.matricula ? Object.assign({}, p, { status: 'LIBERADO', decididoPor: S.user.nome }) : p);
+    travaEd();
     toast(+b.dataset.trvlib ? `Supervisor liberado por 7 dias para alterar a escala de <b>${esc(c.nome)}</b>.` : 'Liberação retirada.');
   }));
 }
@@ -1356,7 +1406,7 @@ function vMes(m) {
     });
     gi++;
   });
-  m.innerHTML = `<section class="card">${avisoJanela()}
+  m.innerHTML = `<section class="card">${avisoPedidos()}${avisoJanela()}
     <div class="sw2"><button type="button" class="btn sm" data-mm="-1" aria-label="Mês anterior">‹</button>
       <label class="f" style="flex-direction:row;align-items:center;gap:8px">Mês<input type="month" data-mes value="${esc(S.mes)}" style="width:auto"></label>
       <button type="button" class="btn sm" data-mm="1" aria-label="Próximo mês">›</button><b style="color:var(--b8)">${esc(nomeMes(S.mes))}</b>
@@ -1379,6 +1429,7 @@ function vMes(m) {
   m.querySelector('input[data-f=q]').oninput = e => { f.q = e.target.value; clearTimeout(S.tq); S.tq = setTimeout(() => { vMes(m); const i = m.querySelector('input[data-f=q]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
   m.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-verped')) return abrirPedidos(() => vMes(m));
     if (b.dataset.mm) { const p = S.mes.split('-'), d = new Date(Date.UTC(+p[0], +p[1] - 1 + +b.dataset.mm, 1)); S.mes = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); vMes(m); }
     else if (trataFiltro(b)) vMes(m);
     else if (b.dataset.ed) abrirEditor(b.dataset.ed);
@@ -1470,11 +1521,11 @@ function abrirDia(mat, data, depois) {
         <label class="f">Intervalo${campoInt('data-dk="int"', 0)}</label></div>
       <p class="hint">Vale só para este dia. O padrão semanal não muda.${d.ajuste ? ' Este dia já foi alterado.' : ''}</p>
       ${ehAnalista() ? '<label class="f">Comentário para o supervisor <span class="hint">(opcional)</span><input id="dia-obs" maxlength="500"></label>' : ''}
-      <div id="dia-val"></div>${travaUI(c, [data]) ? `<div class="msgbox er" style="margin-top:8px">🔒 ${esc(travaUI(c, [data]))}</div>` : ''}</div>
+      <div id="dia-val"></div>${travaUI(c, [data]) ? `<div class="msgbox er" style="margin-top:8px" id="dia-trv">🔒 ${esc(travaUI(c, [data]))}${htmlPedir(c)}</div>` : ''}</div>
     <div class="mdl-f">${ehAnalista() ? `${d.ajuste ? '<button type="button" class="btn" data-dpropad>Propor voltar ao padrão</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn pr" data-dpropor>Propor ao supervisor</button>`
       : `${d.ajuste ? '<button type="button" class="btn" data-dpad>Voltar ao padrão</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn pr" data-dsalvar>Salvar dia</button>`}</div>`, true);
   const box = modal.querySelector('.mdl'), tvd = travaUI(c, [data]);
-  if (tvd) box.querySelectorAll('[data-dsalvar],[data-dpad],[data-dpropor],[data-dpropad]').forEach(b => { b.disabled = true; b.title = tvd; });
+  if (tvd) { box.querySelectorAll('[data-dsalvar],[data-dpad],[data-dpropor],[data-dpropad]').forEach(b => { b.disabled = true; b.title = tvd; }); ligaPedir(box, c, () => fecharModal(true)); }
   const desenha = () => {
     box.querySelectorAll('[data-dt]').forEach(b => b.classList.toggle('on', b.dataset.dt === st.tipo));
     $('#dia-h').style.display = st.tipo === 'T' ? '' : 'none';
