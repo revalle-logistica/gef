@@ -1887,6 +1887,7 @@ function formAcesso(u) {
     <p class="hint" data-blk="hs">${u.perfil === 'ANALISTA' ? 'O Assistente / Analista vê os colaboradores das revendas <b>e</b> departamentos marcados e só propõe alterações; quem aprova é o supervisor de cada colaborador.' : 'O supervisor vê só os colaboradores vinculados a ele na tela <b>Cadastro</b>.'}</p>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn sm" data-u="cancel">Cancelar</button><button type="button" class="btn sm ok" data-u="salvar" data-id="${esc(u.id)}">${u.status === 'PENDENTE' ? 'Aprovar acesso' : 'Salvar acesso'}</button></div></div>`;
 }
+const PAINEL = 'https://logistica-revalle.vercel.app/';
 function desenhaUsuarios(m) {
   const U = S.users, pend = U.filter(u => u.status === 'PENDENTE'), out = U.filter(u => u.status !== 'PENDENTE');
   const esc2 = a => a.includes('*') ? 'todas' : a.join(', ') || '—';
@@ -1894,12 +1895,12 @@ function desenhaUsuarios(m) {
       <small>${esc(u.login)}${u.telefone ? ' · ' + esc(u.telefone) : ''} · cadastro ${esc(dh(u.criadoEm))}${u.ultimoAcesso ? ' · último acesso ' + esc(dh(u.ultimoAcesso)) : ''}</small>
       ${u.status !== 'PENDENTE' ? `<small>Revenda: ${esc(esc2(u.revendas))}${u.perfil === 'ANALISTA' ? ' · Departamento: ' + esc(u.setores.includes('*') ? 'todos' : u.setores.map(depNome).join(', ')) : ' · ' + S.cols.filter(c => c.supervisor === u.id).length + ' colaboradores vinculados'}</small>` : ''}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
-      ${u.status === 'PENDENTE' ? `<button type="button" class="btn sm ok" data-u="abrir" data-id="${esc(u.id)}">Aprovar</button><button type="button" class="btn sm er" data-u="BLOQUEADO" data-id="${esc(u.id)}">Recusar</button>`
-      : `<button type="button" class="btn sm" data-u="abrir" data-id="${esc(u.id)}">Acesso</button><button type="button" class="btn sm" data-u="reset" data-id="${esc(u.id)}">Nova senha</button>${u.id !== S.user.id ? `<button type="button" class="btn sm ${u.status === 'ATIVO' ? 'er' : ''}" data-u="${u.status === 'ATIVO' ? 'BLOQUEADO' : 'ATIVO'}" data-id="${esc(u.id)}">${u.status === 'ATIVO' ? 'Bloquear' : 'Reativar'}</button>` : ''}`}</div>
+      <a class="btn sm ${u.status === 'PENDENTE' ? 'ok' : ''}" href="${PAINEL}" target="_blank" rel="noopener">${u.status === 'PENDENTE' ? 'Aprovar no Painel' : 'Acesso no Painel'}</a>${u.status !== 'PENDENTE' ? `<button type="button" class="btn sm" data-u="reset" data-id="${esc(u.id)}">Nova senha</button>` : ''}</div>
     ${S.editUser === u.id ? formAcesso(u) : ''}</div>`;
   m.innerHTML = `<section class="card"><div class="card-h"><h3>Aguardando aprovação (${pend.length})</h3><button type="button" class="btn sm" data-u="ref">${ic('ref')}Atualizar</button></div>
       ${pend.map(linha).join('') || '<p class="empty">Nenhum cadastro pendente.</p>'}</section>
     <section class="card"><div class="card-h"><h3>Usuários (${out.length})</h3><span class="hint">Supervisores só veem as revendas e os setores liberados</span></div>${out.map(linha).join('')}</section>`;
+  m.insertAdjacentHTML('afterbegin', `<div class="msgbox">Perfil, revendas, departamentos e bloqueio agora são definidos no <b>Painel Logística</b>. <a href="${PAINEL}" target="_blank" rel="noopener">Abrir o Painel → Acessos</a></div>`);
   m.onchange = e => {
     const sel = e.target.closest('[data-perfil]'); if (!sel) return;
     const f = sel.closest('[data-form]'), an = sel.value === 'ANALISTA';

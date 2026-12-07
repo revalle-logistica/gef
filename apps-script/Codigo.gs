@@ -460,6 +460,7 @@ function achaUsuario_(id) {
   return u;
 }
 function aprovarUsuario_(adm, d) {
+  throw new Error('O acesso ao GEF agora é dado no Painel Logística: logistica-revalle.vercel.app → Acessos.');
   return comLock_(function () {
     const u = achaUsuario_(d.id);
     const perfil = ['ADMIN', 'DP', 'ANALISTA'].indexOf(d.perfil) >= 0 ? d.perfil : 'SUPERVISOR';
@@ -503,6 +504,7 @@ function avisarAprovacao_(u, adm) {
   }
 }
 function statusUsuario_(adm, d) {
+  throw new Error('O acesso ao GEF agora é dado no Painel Logística: logistica-revalle.vercel.app → Acessos.');
   if (d.id === adm.id) throw new Error('Você não pode bloquear o próprio acesso.');
   const u = achaUsuario_(d.id);
   if (['ATIVO', 'BLOQUEADO'].indexOf(d.status) < 0) throw new Error('Status inválido.');
