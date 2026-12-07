@@ -415,3 +415,38 @@ function validarSemanaReal(sem, ctx) {
   v.status = e ? 'ERRO' : a ? 'ALERTA' : 'OK';
   return v;
 }
+
+/* ---------------- trava da escala por ciclo de 2 meses ---------------- */
+/** Ciclo de 2 meses da data: dez–jan, fev–mar, abr–mai, jun–jul, ago–set, out–nov. */
+function cicloEscala(iso) {
+  var MC = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  var y = +String(iso).slice(0, 4), m = +String(iso).slice(5, 7);
+  var sm = m % 2 === 0 ? m : m - 1, sy = y;
+  if (sm === 0) { sm = 12; sy = y - 1; }
+  var em = sm === 12 ? 1 : sm + 1, ey = sm === 12 ? sy + 1 : sy;
+  var ult = new Date(Date.UTC(ey, em, 0)).getUTCDate();
+  // janela de alteração: do dia 1 ao dia-limite do mês anterior ao ciclo (último mês do ciclo anterior)
+  var am = sm === 1 ? 12 : sm - 1, ay = sm === 1 ? sy - 1 : sy;
+  return { ini: sy + '-' + p2(sm) + '-01', fim: ey + '-' + p2(em) + '-' + p2(ult), nome: MC[sm - 1] + '–' + MC[em - 1] + '/' + String(ey).slice(2),
+    abre: ay + '-' + p2(am) + '-01', mesJanela: ay + '-' + p2(am) };
+}
+/** Diz se o supervisor pode alterar a escala (ou um dia) na data dt, hoje. cfg: TRAVA_ESCALA (S/N) e TRAVA_ESCALA_DIA. */
+function podeEditarEscala(dt, hoje, cfg) {
+  cfg = cfg || {};
+  if (String(cfg.TRAVA_ESCALA == null || cfg.TRAVA_ESCALA === '' ? 'S' : cfg.TRAVA_ESCALA).toUpperCase() === 'N') return { ok: true };
+  var dia = Math.min(28, Math.max(1, parseInt(cfg.TRAVA_ESCALA_DIA, 10) || 10));
+  var c = cicloEscala(dt), lim = c.mesJanela + '-' + (dia < 10 ? '0' : '') + dia;
+  var br = function (x) { return x.slice(8, 10) + '/' + x.slice(5, 7); };
+  if (hoje >= c.abre && hoje <= lim) return { ok: true, ciclo: c, limite: lim };
+  return { ok: false, ciclo: c, limite: lim, motivo: hoje < c.abre
+    ? 'A escala de ' + c.nome + ' ainda não abriu: ela pode ser alterada de ' + br(c.abre) + ' a ' + br(lim) + '.'
+    : 'A escala de ' + c.nome + ' está fechada.' };
+}
+/** Janela que está aberta agora (ou a próxima que vai abrir), para mostrar na tela. */
+function janelaEscala(hoje, cfg) {
+  var c = cicloEscala(hoje), prox = cicloEscala(isoMaisDias(c.fim, 1)), r = podeEditarEscala(prox.ini, hoje, cfg);
+  if (r.ok || hoje <= r.limite) return { atual: c, prox: prox, aberta: !!r.ok, abre: prox.abre, limite: r.limite || '' };
+  var p2 = cicloEscala(isoMaisDias(prox.fim, 1)), r2 = podeEditarEscala(p2.ini, hoje, cfg);
+  return { atual: c, prox: p2, aberta: !!r2.ok, abre: p2.abre, limite: r2.limite || '' };
+}

@@ -37,6 +37,7 @@ function propor_(u, d) {
     if (td === 'T' && (hmParaMin(d.ent) == null || hmParaMin(d.sai) == null)) throw new Error('Informe entrada e saída.');
     dados = { data: dataOk_(d.data, 'dia'), tipoDia: td, ent: td === 'T' ? d.ent : '', sai: td === 'T' ? d.sai : '', int: td === 'T' ? Math.max(0, parseInt(d.int, 10) || 0) : 0 };
   }
+  exigeJanela_(u, c, tipo === 'ajuste' ? [dados.data] : [dados.vigencia, dados.vigOrig && dados.vigOrig !== dados.vigencia ? dados.vigOrig : '']);
   return comLock_(function () {
     const lst = ler_('Propostas');
     // uma proposta pendente do mesmo tipo/alvo substitui a anterior do mesmo analista

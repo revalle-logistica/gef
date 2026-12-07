@@ -51,6 +51,9 @@ const CFG_PADRAO = [
   ['PRAZO_LIBERACAO_DP', '', 'Data limite para liberar ao DP as escalas do início (largada). Alertas por e-mail 15, 7 e 1 dia antes'],
   ['FERIAS_TRAVA', '', 'A partir desta data, férias confirmadas só mudam por solicitação aprovada pelo DP (vazio = sem trava)'],
   ['FERIAS_ANTECEDENCIA', '45', 'Dias mínimos de antecedência do início das férias para pedir alteração'],
+  ['TRAVA_ESCALA', 'S', 'Escala em ciclos de 2 meses (dez–jan, fev–mar…): o supervisor só altera o próximo ciclo, do dia 1 ao dia-limite do último mês do ciclo atual (S/N)'],
+  ['TRAVA_ESCALA_DIA', '10', 'Dia-limite do mês para alterar a escala do próximo ciclo'],
+  ['ESCALA_LIBERACOES', '{}', 'Colaboradores liberados pelo administrador/DP para alterar a escala fora da janela (por matrícula, com data final)'],
   ['PRAZO_DIA_MES', '', 'Todo mês, até este dia, as escalas do mês seguinte devem estar liberadas ao DP (1 a 28; vazio = sem prazo mensal)'],
   ['LIMITE_SEMANAL_TRANSICAO', '42', 'Horas semanais máximas na transição'],
   ['DIARIO_MAX_TRANSICAO', '10:24', 'Jornada diária máxima na transição (hh:mm)'],
@@ -93,7 +96,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -146,6 +149,7 @@ function rotas_() {
   salvarAjuste: { f: salvarAjuste_ },
   salvarAjustesLote: { f: salvarAjustesLote_ },
   replicarSemana: { f: replicarSemana_ },
+  liberarEdicao: { f: liberarEdicao_, admin: true, dp: true },
   removerFeriado: { f: removerFeriado_, admin: true },
   converterPlanilha: { f: converterPlanilha_, admin: true, dp: true },
   salvarConfig: { f: salvarConfig_, admin: true, dp: true },
@@ -557,6 +561,43 @@ function ateOk_(v, vig) {
   return v;
 }
 /**
+ * Trava da escala por ciclo de 2 meses. Supervisor só altera datas cuja janela está aberta (Regras: podeEditarEscala).
+ * Livre: administrador, colaborador novo (ainda sem escala) e colaborador liberado pelo admin/DP.
+ * Retorna '' se pode; senão o motivo.
+ */
+function travaEscala_(u, c, datas, todas, cfg) {
+  if (u.perfil === 'ADMIN') return '';
+  cfg = cfg || cfg_();
+  if (!(todas || ler_('Escalas')).some(function (r) { return r.matricula === c.matricula; })) return '';
+  const h = hoje_(), lib = parse_(cfg.ESCALA_LIBERACOES, {})[c.matricula];
+  if (lib && lib.ate >= h) return '';
+  for (let i = 0; i < datas.length; i++) {
+    if (!datas[i]) continue;
+    const r = podeEditarEscala(datas[i], h, cfg);
+    if (!r.ok) return r.motivo + ' Fora da janela, só colaborador novo ou com liberação do administrador/DP.';
+  }
+  return '';
+}
+function exigeJanela_(u, c, datas, todas, cfg) { const m = travaEscala_(u, c, datas, todas, cfg); if (m) throw new Error(m); }
+
+/** Administrador/DP libera colaboradores para o supervisor alterar fora da janela. d = {matriculas, dias} (dias 0 = tira a liberação). */
+function liberarEdicao_(u, d) {
+  const mats = (d.matriculas || []).map(String), dias = Math.min(30, Math.max(0, parseInt(d.dias, 10) || 0));
+  if (!mats.length) throw new Error('Selecione ao menos um colaborador.');
+  return comLock_(function () {
+    const cfgL = ler_('Config'), l = cfgL.filter(function (x) { return x.chave === 'ESCALA_LIBERACOES'; })[0];
+    const o = parse_(l && l.valor, {}), h = hoje_(), ate = isoMaisDias(h, Math.max(0, dias - 1));
+    Object.keys(o).forEach(function (k) { if (!o[k] || o[k].ate < h) delete o[k]; });
+    mats.forEach(function (m) { if (dias) o[m] = { ate: ate, por: u.nome }; else delete o[m]; });
+    const v = JSON.stringify(o);
+    if (l) { l.valor = v; gravarLinha_('Config', l); }
+    else gravarLinha_('Config', { chave: 'ESCALA_LIBERACOES', valor: v, descricao: 'Liberações para alterar a escala fora da janela' });
+    log_(u, mats.length === 1 ? mats[0] : '', dias ? 'liberou alteração da escala' : 'tirou liberação da escala', mats.join(',') + (dias ? ' · até ' + ate : ''));
+    return { liberacoes: o };
+  });
+}
+
+/**
  * Grava (ou recusa) um período de escala já validado. todas = todas as linhas da aba Escalas (alterada aqui).
  * O período novo vale inteiro de vigencia até ate; períodos da pessoa que se sobrepõem são cortados.
  * vigOrig: ao editar um período existente, ele sai antes de gravar o novo.
@@ -581,6 +622,7 @@ function salvarEscala_(u, d) {
     const c = achaColab_(u, d.matricula), cfg = cfg_(), vig = vigenciaOk_(d.vigencia);
     const esc = { vigencia: vig, ate: ateOk_(d.ate, vig), dias: limpaDias_(d.dias) };
     const todas = ler_('Escalas');
+    exigeJanela_(u, c, [esc.vigencia, d.vigOrig && String(d.vigOrig) !== esc.vigencia ? String(d.vigOrig) : ''], todas, cfg);
     const r = gravaEscala_(u, c, esc, cfg, todas, d.vigOrig ? String(d.vigOrig) : '');
     if (!r.gravou) {
       const e = new Error('A escala não foi salva porque tem erro legal: ' + r.val.msgs.filter(function (m) { return m.nivel === 'erro'; }).map(function (m) { return m.texto; }).join(' '));
@@ -595,6 +637,7 @@ function salvarEscala_(u, d) {
 function removerPeriodo_(u, d) {
   return comLock_(function () {
     const c = achaColab_(u, d.matricula), todas = ler_('Escalas');
+    exigeJanela_(u, c, [String(d.vigencia)], todas);
     const resto = todas.filter(function (r) { return !(r.matricula === c.matricula && r.vigencia === String(d.vigencia)); });
     if (resto.length === todas.length) throw new Error('Período não encontrado.');
     gravarTudo_('Escalas', resto);
@@ -617,6 +660,8 @@ function salvarLote_(u, d) {
     mats.forEach(function (m) {
       const c = cols[m];
       if (!c || c.ativo === 'N' || !podeVer_(u, c)) { res.falhas.push({ matricula: m, nome: c ? c.nome : m, motivo: 'Sem acesso ou inativo.' }); return; }
+      const tv = travaEscala_(u, c, [vig], todas, cfg);
+      if (tv) { res.falhas.push({ matricula: m, nome: c.nome, motivo: tv }); return; }
       const r = gravaEscala_(u, c, { vigencia: vig, ate: ate, dias: dias }, cfg, todas, '');
       if (r.gravou) res.salvos++;
       else res.falhas.push({ matricula: m, nome: c.nome, motivo: r.val.msgs.filter(function (x) { return x.nivel === 'erro'; }).map(function (x) { return x.texto; }).join(' ') });
@@ -794,10 +839,11 @@ function importarFeriados_(u, d) {
   });
 }
 /** Troca só um dia do colaborador (trabalho/folga/horário). tipo vazio = volta ao padrão. */
-function salvarAjuste_(u, d) {
+function salvarAjuste_(u, d, conferido) {
   const c = achaColab_(u, d.matricula), data = dataOk_(d.data, 'dia'), tipo = String(d.tipo || '');
   if (tipo && tipo !== 'T' && tipo !== 'F') throw new Error('Tipo de dia inválido.');
   if (tipo === 'T' && (hmParaMin(d.ent) == null || hmParaMin(d.sai) == null)) throw new Error('Informe entrada e saída.');
+  if (!conferido) exigeJanela_(u, c, [data]);
   return comLock_(function () {
     const lst = ler_('Ajustes').filter(function (a) { return !(a.matricula === c.matricula && a.data === data); });
     let novo = null;
@@ -1186,10 +1232,14 @@ function salvarAjustesLote_(u, d) {
   if (!mats.length) throw new Error('Selecione ao menos um colaborador.');
   if (!datas.length) throw new Error('Escolha ao menos um dia.');
   if (mats.length * datas.length > 600) throw new Error('Muitas trocas de uma vez (máximo 600). Divida em partes.');
+  const cfg = cfg_(), todas = ler_('Escalas'), bloq = [];
+  let motivo = '';
+  mats.forEach(function (m) { const c = achaColab_(u, m), tv = travaEscala_(u, c, datas, todas, cfg); if (tv) { bloq.push(c.nome); motivo = motivo || tv; } });
+  if (bloq.length) throw new Error('Nada foi alterado. ' + motivo + ' Travados: ' + bloq.slice(0, 5).join(', ') + (bloq.length > 5 ? ' e mais ' + (bloq.length - 5) : '') + '.');
   const out = [];
   mats.forEach(function (m) {
     datas.forEach(function (dt) {
-      const r = salvarAjuste_(u, { matricula: m, data: dt, tipo: d.tipo, ent: d.ent, sai: d.sai, int: d.int });
+      const r = salvarAjuste_(u, { matricula: m, data: dt, tipo: d.tipo, ent: d.ent, sai: d.sai, int: d.int }, true);
       out.push({ matricula: m, data: dt, ajuste: r || null });
     });
   });
@@ -1224,6 +1274,8 @@ function replicarSemana_(u, d) {
         if (x.tipo === 'N') continue;
         dias[diaSemanaIso(dt)] = x.tipo === 'T' ? { tipo: 'T', ent: x.ent, sai: x.sai, int: x.int } : { tipo: 'F' };
       }
+      const tv = travaEscala_(u, c, [datas[0]], todas, cfg);
+      if (tv) { res.falhas.push({ matricula: m, nome: c.nome, motivo: tv }); return; }
       if (!datas.length || dias.filter(Boolean).length < 7) { res.falhas.push({ matricula: m, nome: c.nome, motivo: datas.length ? 'A semana escolhida não está completa na escala.' : 'Sem escala nessa semana.' }); return; }
       for (let i = 0; i < 7; i++) if (!dias[i]) dias[i] = { tipo: 'F' };
       const r = gravaEscala_(u, c, { vigencia: datas[0], ate: '', dias: limpaDias_(dias) }, cfg, todas, '');
@@ -2086,6 +2138,7 @@ function propor_(u, d) {
     if (td === 'T' && (hmParaMin(d.ent) == null || hmParaMin(d.sai) == null)) throw new Error('Informe entrada e saída.');
     dados = { data: dataOk_(d.data, 'dia'), tipoDia: td, ent: td === 'T' ? d.ent : '', sai: td === 'T' ? d.sai : '', int: td === 'T' ? Math.max(0, parseInt(d.int, 10) || 0) : 0 };
   }
+  exigeJanela_(u, c, tipo === 'ajuste' ? [dados.data] : [dados.vigencia, dados.vigOrig && dados.vigOrig !== dados.vigencia ? dados.vigOrig : '']);
   return comLock_(function () {
     const lst = ler_('Propostas');
     // uma proposta pendente do mesmo tipo/alvo substitui a anterior do mesmo analista
@@ -2739,4 +2792,39 @@ function validarSemanaReal(sem, ctx) {
   var e = v.msgs.some(function (m) { return m.nivel === 'erro'; }), a = v.msgs.some(function (m) { return m.nivel === 'alerta'; });
   v.status = e ? 'ERRO' : a ? 'ALERTA' : 'OK';
   return v;
+}
+
+/* ---------------- trava da escala por ciclo de 2 meses ---------------- */
+/** Ciclo de 2 meses da data: dez–jan, fev–mar, abr–mai, jun–jul, ago–set, out–nov. */
+function cicloEscala(iso) {
+  var MC = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  var y = +String(iso).slice(0, 4), m = +String(iso).slice(5, 7);
+  var sm = m % 2 === 0 ? m : m - 1, sy = y;
+  if (sm === 0) { sm = 12; sy = y - 1; }
+  var em = sm === 12 ? 1 : sm + 1, ey = sm === 12 ? sy + 1 : sy;
+  var ult = new Date(Date.UTC(ey, em, 0)).getUTCDate();
+  // janela de alteração: do dia 1 ao dia-limite do mês anterior ao ciclo (último mês do ciclo anterior)
+  var am = sm === 1 ? 12 : sm - 1, ay = sm === 1 ? sy - 1 : sy;
+  return { ini: sy + '-' + p2(sm) + '-01', fim: ey + '-' + p2(em) + '-' + p2(ult), nome: MC[sm - 1] + '–' + MC[em - 1] + '/' + String(ey).slice(2),
+    abre: ay + '-' + p2(am) + '-01', mesJanela: ay + '-' + p2(am) };
+}
+/** Diz se o supervisor pode alterar a escala (ou um dia) na data dt, hoje. cfg: TRAVA_ESCALA (S/N) e TRAVA_ESCALA_DIA. */
+function podeEditarEscala(dt, hoje, cfg) {
+  cfg = cfg || {};
+  if (String(cfg.TRAVA_ESCALA == null || cfg.TRAVA_ESCALA === '' ? 'S' : cfg.TRAVA_ESCALA).toUpperCase() === 'N') return { ok: true };
+  var dia = Math.min(28, Math.max(1, parseInt(cfg.TRAVA_ESCALA_DIA, 10) || 10));
+  var c = cicloEscala(dt), lim = c.mesJanela + '-' + (dia < 10 ? '0' : '') + dia;
+  var br = function (x) { return x.slice(8, 10) + '/' + x.slice(5, 7); };
+  if (hoje >= c.abre && hoje <= lim) return { ok: true, ciclo: c, limite: lim };
+  return { ok: false, ciclo: c, limite: lim, motivo: hoje < c.abre
+    ? 'A escala de ' + c.nome + ' ainda não abriu: ela pode ser alterada de ' + br(c.abre) + ' a ' + br(lim) + '.'
+    : 'A escala de ' + c.nome + ' está fechada.' };
+}
+/** Janela que está aberta agora (ou a próxima que vai abrir), para mostrar na tela. */
+function janelaEscala(hoje, cfg) {
+  var c = cicloEscala(hoje), prox = cicloEscala(isoMaisDias(c.fim, 1)), r = podeEditarEscala(prox.ini, hoje, cfg);
+  if (r.ok || hoje <= r.limite) return { atual: c, prox: prox, aberta: !!r.ok, abre: prox.abre, limite: r.limite || '' };
+  var p2 = cicloEscala(isoMaisDias(prox.fim, 1)), r2 = podeEditarEscala(p2.ini, hoje, cfg);
+  return { atual: c, prox: p2, aberta: !!r2.ok, abre: p2.abre, limite: r2.limite || '' };
 }

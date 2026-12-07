@@ -30,6 +30,43 @@ function ateOk_(v, vig) {
   return v;
 }
 /**
+ * Trava da escala por ciclo de 2 meses. Supervisor só altera datas cuja janela está aberta (Regras: podeEditarEscala).
+ * Livre: administrador, colaborador novo (ainda sem escala) e colaborador liberado pelo admin/DP.
+ * Retorna '' se pode; senão o motivo.
+ */
+function travaEscala_(u, c, datas, todas, cfg) {
+  if (u.perfil === 'ADMIN') return '';
+  cfg = cfg || cfg_();
+  if (!(todas || ler_('Escalas')).some(function (r) { return r.matricula === c.matricula; })) return '';
+  const h = hoje_(), lib = parse_(cfg.ESCALA_LIBERACOES, {})[c.matricula];
+  if (lib && lib.ate >= h) return '';
+  for (let i = 0; i < datas.length; i++) {
+    if (!datas[i]) continue;
+    const r = podeEditarEscala(datas[i], h, cfg);
+    if (!r.ok) return r.motivo + ' Fora da janela, só colaborador novo ou com liberação do administrador/DP.';
+  }
+  return '';
+}
+function exigeJanela_(u, c, datas, todas, cfg) { const m = travaEscala_(u, c, datas, todas, cfg); if (m) throw new Error(m); }
+
+/** Administrador/DP libera colaboradores para o supervisor alterar fora da janela. d = {matriculas, dias} (dias 0 = tira a liberação). */
+function liberarEdicao_(u, d) {
+  const mats = (d.matriculas || []).map(String), dias = Math.min(30, Math.max(0, parseInt(d.dias, 10) || 0));
+  if (!mats.length) throw new Error('Selecione ao menos um colaborador.');
+  return comLock_(function () {
+    const cfgL = ler_('Config'), l = cfgL.filter(function (x) { return x.chave === 'ESCALA_LIBERACOES'; })[0];
+    const o = parse_(l && l.valor, {}), h = hoje_(), ate = isoMaisDias(h, Math.max(0, dias - 1));
+    Object.keys(o).forEach(function (k) { if (!o[k] || o[k].ate < h) delete o[k]; });
+    mats.forEach(function (m) { if (dias) o[m] = { ate: ate, por: u.nome }; else delete o[m]; });
+    const v = JSON.stringify(o);
+    if (l) { l.valor = v; gravarLinha_('Config', l); }
+    else gravarLinha_('Config', { chave: 'ESCALA_LIBERACOES', valor: v, descricao: 'Liberações para alterar a escala fora da janela' });
+    log_(u, mats.length === 1 ? mats[0] : '', dias ? 'liberou alteração da escala' : 'tirou liberação da escala', mats.join(',') + (dias ? ' · até ' + ate : ''));
+    return { liberacoes: o };
+  });
+}
+
+/**
  * Grava (ou recusa) um período de escala já validado. todas = todas as linhas da aba Escalas (alterada aqui).
  * O período novo vale inteiro de vigencia até ate; períodos da pessoa que se sobrepõem são cortados.
  * vigOrig: ao editar um período existente, ele sai antes de gravar o novo.
@@ -54,6 +91,7 @@ function salvarEscala_(u, d) {
     const c = achaColab_(u, d.matricula), cfg = cfg_(), vig = vigenciaOk_(d.vigencia);
     const esc = { vigencia: vig, ate: ateOk_(d.ate, vig), dias: limpaDias_(d.dias) };
     const todas = ler_('Escalas');
+    exigeJanela_(u, c, [esc.vigencia, d.vigOrig && String(d.vigOrig) !== esc.vigencia ? String(d.vigOrig) : ''], todas, cfg);
     const r = gravaEscala_(u, c, esc, cfg, todas, d.vigOrig ? String(d.vigOrig) : '');
     if (!r.gravou) {
       const e = new Error('A escala não foi salva porque tem erro legal: ' + r.val.msgs.filter(function (m) { return m.nivel === 'erro'; }).map(function (m) { return m.texto; }).join(' '));
@@ -68,6 +106,7 @@ function salvarEscala_(u, d) {
 function removerPeriodo_(u, d) {
   return comLock_(function () {
     const c = achaColab_(u, d.matricula), todas = ler_('Escalas');
+    exigeJanela_(u, c, [String(d.vigencia)], todas);
     const resto = todas.filter(function (r) { return !(r.matricula === c.matricula && r.vigencia === String(d.vigencia)); });
     if (resto.length === todas.length) throw new Error('Período não encontrado.');
     gravarTudo_('Escalas', resto);
@@ -90,6 +129,8 @@ function salvarLote_(u, d) {
     mats.forEach(function (m) {
       const c = cols[m];
       if (!c || c.ativo === 'N' || !podeVer_(u, c)) { res.falhas.push({ matricula: m, nome: c ? c.nome : m, motivo: 'Sem acesso ou inativo.' }); return; }
+      const tv = travaEscala_(u, c, [vig], todas, cfg);
+      if (tv) { res.falhas.push({ matricula: m, nome: c.nome, motivo: tv }); return; }
       const r = gravaEscala_(u, c, { vigencia: vig, ate: ate, dias: dias }, cfg, todas, '');
       if (r.gravou) res.salvos++;
       else res.falhas.push({ matricula: m, nome: c.nome, motivo: r.val.msgs.filter(function (x) { return x.nivel === 'erro'; }).map(function (x) { return x.texto; }).join(' ') });
@@ -267,10 +308,11 @@ function importarFeriados_(u, d) {
   });
 }
 /** Troca só um dia do colaborador (trabalho/folga/horário). tipo vazio = volta ao padrão. */
-function salvarAjuste_(u, d) {
+function salvarAjuste_(u, d, conferido) {
   const c = achaColab_(u, d.matricula), data = dataOk_(d.data, 'dia'), tipo = String(d.tipo || '');
   if (tipo && tipo !== 'T' && tipo !== 'F') throw new Error('Tipo de dia inválido.');
   if (tipo === 'T' && (hmParaMin(d.ent) == null || hmParaMin(d.sai) == null)) throw new Error('Informe entrada e saída.');
+  if (!conferido) exigeJanela_(u, c, [data]);
   return comLock_(function () {
     const lst = ler_('Ajustes').filter(function (a) { return !(a.matricula === c.matricula && a.data === data); });
     let novo = null;
@@ -659,10 +701,14 @@ function salvarAjustesLote_(u, d) {
   if (!mats.length) throw new Error('Selecione ao menos um colaborador.');
   if (!datas.length) throw new Error('Escolha ao menos um dia.');
   if (mats.length * datas.length > 600) throw new Error('Muitas trocas de uma vez (máximo 600). Divida em partes.');
+  const cfg = cfg_(), todas = ler_('Escalas'), bloq = [];
+  let motivo = '';
+  mats.forEach(function (m) { const c = achaColab_(u, m), tv = travaEscala_(u, c, datas, todas, cfg); if (tv) { bloq.push(c.nome); motivo = motivo || tv; } });
+  if (bloq.length) throw new Error('Nada foi alterado. ' + motivo + ' Travados: ' + bloq.slice(0, 5).join(', ') + (bloq.length > 5 ? ' e mais ' + (bloq.length - 5) : '') + '.');
   const out = [];
   mats.forEach(function (m) {
     datas.forEach(function (dt) {
-      const r = salvarAjuste_(u, { matricula: m, data: dt, tipo: d.tipo, ent: d.ent, sai: d.sai, int: d.int });
+      const r = salvarAjuste_(u, { matricula: m, data: dt, tipo: d.tipo, ent: d.ent, sai: d.sai, int: d.int }, true);
       out.push({ matricula: m, data: dt, ajuste: r || null });
     });
   });
@@ -697,6 +743,8 @@ function replicarSemana_(u, d) {
         if (x.tipo === 'N') continue;
         dias[diaSemanaIso(dt)] = x.tipo === 'T' ? { tipo: 'T', ent: x.ent, sai: x.sai, int: x.int } : { tipo: 'F' };
       }
+      const tv = travaEscala_(u, c, [datas[0]], todas, cfg);
+      if (tv) { res.falhas.push({ matricula: m, nome: c.nome, motivo: tv }); return; }
       if (!datas.length || dias.filter(Boolean).length < 7) { res.falhas.push({ matricula: m, nome: c.nome, motivo: datas.length ? 'A semana escolhida não está completa na escala.' : 'Sem escala nessa semana.' }); return; }
       for (let i = 0; i < 7; i++) if (!dias[i]) dias[i] = { tipo: 'F' };
       const r = gravaEscala_(u, c, { vigencia: datas[0], ate: '', dias: limpaDias_(dias) }, cfg, todas, '');

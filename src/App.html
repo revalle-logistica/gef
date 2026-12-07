@@ -388,7 +388,7 @@ function vEscalas(m) {
     return;
   }
   m.innerHTML = `<section class="card">
-    <div class="esc-top">${barraSemana()}<label class="busca">${ic('search')}<input type="search" data-f="q" value="${esc(f.q)}" placeholder="Buscar nome, matrícula ou função" aria-label="Buscar"></label></div>
+    ${avisoJanela()}<div class="esc-top">${barraSemana()}<label class="busca">${ic('search')}<input type="search" data-f="q" value="${esc(f.q)}" placeholder="Buscar nome, matrícula ou função" aria-label="Buscar"></label></div>
     <div class="fx" id="fbar"></div>
     <div class="acts" id="acts"></div>
     <div class="ls" id="ls"></div></section>`;
@@ -490,6 +490,23 @@ const intTxt = n => { n = +n || 0; return Math.floor(n / 60) + ':' + String(n % 
 const campoInt = (attr, v) => `<input type="text" inputmode="numeric" class="int" ${attr} value="${intTxt(v)}" placeholder="1:00" maxlength="6" title="Digite o intervalo em horas:minutos (ex.: 1:00, 1:12, 0:30)" aria-label="Intervalo">`;
 /** Lê o campo de intervalo: marca em vermelho se não entender e devolve null. */
 function leInt(el) { const v = intMin(el.value); el.classList.toggle('bad', v == null); return v; }
+/* ---- trava da escala por ciclo de 2 meses ---- */
+const travaLigada = () => String(S.cfg.TRAVA_ESCALA || 'S').toUpperCase() !== 'N';
+function libEscala(mat) { let o = {}; try { o = JSON.parse(S.cfg.ESCALA_LIBERACOES || '{}') || {}; } catch (e) { o = {}; } const l = o[mat]; return l && l.ate >= hoje() ? l : null; }
+/** '' se o supervisor pode alterar essas datas; senão o motivo. qualquer = ignora o perfil (para o admin/DP ver o que o supervisor vê). */
+function travaUI(c, datas, qualquer) {
+  if (!travaLigada() || !c || !c.escala || libEscala(c.matricula)) return '';
+  if (!qualquer && S.user && S.user.perfil === 'ADMIN') return '';
+  for (const d of datas) { if (!d) continue; const r = podeEditarEscala(d, hoje(), S.cfg); if (!r.ok) return r.motivo; }
+  return '';
+}
+function avisoJanela() {
+  if (!travaLigada()) return '';
+  const j = janelaEscala(hoje(), S.cfg), br = x => x ? x.slice(8, 10) + '/' + x.slice(5, 7) : '';
+  return j.aberta
+    ? `<div class="msgbox ok jan">✏️ <b>Janela aberta:</b> até ${br(j.limite)} dá para alterar a escala de <b>${esc(j.prox.nome)}</b>. A escala atual (${esc(j.atual.nome)}) está fechada.</div>`
+    : `<div class="msgbox jan">🔒 <b>Escala de ${esc(j.atual.nome)} fechada.</b> A de ${esc(j.prox.nome)} poderá ser alterada de ${br(j.abre)} a ${br(j.limite)}. Colaborador novo (sem escala) pode ser lançado a qualquer momento.</div>`;
+}
 function vigPadrao() { const h = hoje(), i = inicioEscala(S.cfg) || h; return h > i ? h : i; }
 function escalaPadrao() { return { vigencia: vigPadrao(), dias: semanaModelo(5, S.cfg.PADRAO_ENTRADA, S.cfg.PADRAO_SAIDA, S.cfg.PADRAO_INTERVALO) }; }
 function horasDia(d) { const c = calcDia(d); return c ? minParaHm(c.liquido) : '–'; }
@@ -512,7 +529,7 @@ function periodosEd() {
     const mudou = depois.length !== ps.length || depois.some((p, i) => !ps[i] || p.vigencia !== ps[i].vigencia || (p.ate || '') !== (ps[i].ate || ''));
     if (mudou) h += `<div class="msgbox"><b>Ao salvar fica assim:</b>${depois.map(p => `<div class="${p.novo ? 'pn' : ''}">${p.novo ? '▶ ' : ''}${perTxtE(p)} <span class="hint">· ${esc(resumoDias(p.dias))}</span></div>`).join('')}</div>`;
   }
-  if (S.ed.vigOrig && ps.length) h += `<div style="text-align:right"><button type="button" class="fx-lk" data-perdel style="color:var(--er)">Excluir este período</button></div>`;
+  if (S.ed.vigOrig && ps.length && !travaUI(c, [S.ed.vigOrig])) h += `<div style="text-align:right"><button type="button" class="fx-lk" data-perdel style="color:var(--er)">Excluir este período</button></div>`;
   w.innerHTML = h;
 }
 function abrirEditor(mat) {
@@ -536,6 +553,7 @@ function desenhaEditor() {
   const { c, e } = S.ed;
   abrirModal(`<div class="mdl-h"><div><h2>${esc(c.nome)}</h2><small>Matr. ${esc(codigoMatricula(c.matricula))} · ${esc(c.funcao)} · ${esc(c.revenda)} · ${esc(c.setor)} · ${esc(c.lotacao)}${c.turno ? ' · ' + esc(c.turno) : ''}</small></div><button type="button" class="x" data-x aria-label="Fechar">×</button></div>
     <div class="mdl-b">
+      <div id="ed-trv"></div>
       <div id="ed-per"></div>
       <div class="row2"><label class="f">Vale de<input type="date" id="ed-vig" value="${esc(e.vigencia)}"></label>
         <label class="f">Até <span class="hint">(vazio = sem fim)</span><input type="date" id="ed-ate" value="${esc(e.ate || '')}"></label></div>
@@ -744,6 +762,30 @@ function atualizaVal() {
   $('#ed-val').innerHTML = caixaVal(v);
   const bs = modal.querySelectorAll('[data-salvar]'), bloq = v.status === 'ERRO' && SN(S.cfg.BLOQUEAR_ERRO);
   bs.forEach(b => { b.disabled = bloq || (b.dataset.salvar === 'lib' && v.status === 'ERRO'); b.title = bloq ? 'Corrija os itens em vermelho para salvar' : b.dataset.salvar === 'lib' && v.status === 'ERRO' ? 'Escala com erro não pode ser liberada ao DP' : ''; });
+  travaEd();
+}
+/** Trava no editor: aviso, botão para criar o período do ciclo aberto e liberação pelo admin/DP. */
+function travaEd() {
+  const w = modal.querySelector('#ed-trv'); if (!w || !S.ed) return;
+  const { c, e } = S.ed, ds = [e.vigencia, S.ed.vigOrig && S.ed.vigOrig !== e.vigencia ? S.ed.vigOrig : ''];
+  const tv = travaUI(c, ds), tvSup = travaUI(c, ds, true), lib = libEscala(c.matricula), gere = veTudo();
+  const j = janelaEscala(hoje(), S.cfg), br = x => x.slice(8, 10) + '/' + x.slice(5, 7);
+  let h = '';
+  if (tvSup) {
+    h = `<div class="msgbox er">🔒 ${esc(tvSup)} ${gere ? '<b>O supervisor não consegue alterar.</b>' : 'Fora da janela, só o administrador ou o DP liberam.'}
+      ${!gere && j.aberta ? `<div style="margin-top:6px"><button type="button" class="btn sm pr" data-trvnovo>Alterar a partir de ${br(j.prox.ini)} (${esc(j.prox.nome)})</button></div>` : ''}
+      ${gere ? `<div style="margin-top:6px"><button type="button" class="btn sm" data-trvlib="7">Liberar o supervisor por 7 dias</button></div>` : ''}</div>`;
+  } else if (lib) h = `<div class="msgbox ok">🔓 Liberado para alterar até ${br(lib.ate)} (por ${esc(lib.por)}).${gere ? ' <button type="button" class="fx-lk" data-trvlib="0">Tirar liberação</button>' : ''}</div>`;
+  w.innerHTML = h;
+  if (tv) modal.querySelectorAll('[data-salvar],[data-propor]').forEach(b => { b.disabled = true; b.title = tv; });
+  const del = modal.querySelector('[data-perdel]'); if (del && travaUI(c, [S.ed.vigOrig])) del.style.display = 'none';
+  const bn = w.querySelector('[data-trvnovo]');
+  if (bn) bn.onclick = () => { S.ed.e = { vigencia: j.prox.ini, ate: '', dias: JSON.parse(JSON.stringify(S.ed.e.dias)) }; S.ed.vigOrig = ''; S.ed.sujo = true; desenhaEditor(); };
+  w.querySelectorAll('[data-trvlib]').forEach(b => b.onclick = () => ocupado(b, async () => {
+    const r = await call('liberarEdicao', { matriculas: [c.matricula], dias: +b.dataset.trvlib });
+    S.cfg.ESCALA_LIBERACOES = JSON.stringify(r.liberacoes); travaEd();
+    toast(+b.dataset.trvlib ? `Supervisor liberado por 7 dias para alterar a escala de <b>${esc(c.nome)}</b>.` : 'Liberação retirada.');
+  }));
 }
 function proporEditor(bt) {
   const { c, e } = S.ed;
@@ -862,7 +904,7 @@ function vMes(m) {
     });
     gi++;
   });
-  m.innerHTML = `<section class="card">
+  m.innerHTML = `<section class="card">${avisoJanela()}
     <div class="sw2"><button type="button" class="btn sm" data-mm="-1" aria-label="Mês anterior">‹</button>
       <label class="f" style="flex-direction:row;align-items:center;gap:8px">Mês<input type="month" data-mes value="${esc(S.mes)}" style="width:auto"></label>
       <button type="button" class="btn sm" data-mm="1" aria-label="Próximo mês">›</button><b style="color:var(--b8)">${esc(nomeMes(S.mes))}</b>
@@ -951,6 +993,8 @@ function loteDias(mats, depois) {
   box.querySelector('[data-lsalva]').onclick = ev => {
     if (!st.dias.size) return toast('Escolha ao menos um dia.', true);
     if (st.tipo === 'T' && (!st.ent || !st.sai)) return toast('Informe entrada e saída.', true);
+    const trv = mats.map(x => S.cols.find(c => c.matricula === x)).filter(c => c && travaUI(c, [...st.dias]));
+    if (trv.length) return toast(`🔒 ${esc(travaUI(trv[0], [...st.dias]))} Travados: ${esc(trv.slice(0, 4).map(c => c.nome).join(', '))}${trv.length > 4 ? ' e mais ' + (trv.length - 4) : ''}.`, true);
     ocupado(ev.currentTarget, async () => {
       const r = await call('salvarAjustesLote', { matriculas: mats, datas: [...st.dias].sort(), tipo: st.tipo, ent: st.ent, sai: st.sai, int: st.int });
       r.forEach(x => { S.ajustes = S.ajustes.filter(a => !(a.matricula === x.matricula && a.data === x.data)); if (x.ajuste) S.ajustes.push(x.ajuste); });
@@ -974,10 +1018,11 @@ function abrirDia(mat, data, depois) {
         <label class="f">Intervalo${campoInt('data-dk="int"', 0)}</label></div>
       <p class="hint">Vale só para este dia. O padrão semanal não muda.${d.ajuste ? ' Este dia já foi alterado.' : ''}</p>
       ${ehAnalista() ? '<label class="f">Comentário para o supervisor <span class="hint">(opcional)</span><input id="dia-obs" maxlength="500"></label>' : ''}
-      <div id="dia-val"></div></div>
+      <div id="dia-val"></div>${travaUI(c, [data]) ? `<div class="msgbox er" style="margin-top:8px">🔒 ${esc(travaUI(c, [data]))}</div>` : ''}</div>
     <div class="mdl-f">${ehAnalista() ? `${d.ajuste ? '<button type="button" class="btn" data-dpropad>Propor voltar ao padrão</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn pr" data-dpropor>Propor ao supervisor</button>`
       : `${d.ajuste ? '<button type="button" class="btn" data-dpad>Voltar ao padrão</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn pr" data-dsalvar>Salvar dia</button>`}</div>`, true);
-  const box = modal.querySelector('.mdl');
+  const box = modal.querySelector('.mdl'), tvd = travaUI(c, [data]);
+  if (tvd) box.querySelectorAll('[data-dsalvar],[data-dpad],[data-dpropor],[data-dpropad]').forEach(b => { b.disabled = true; b.title = tvd; });
   const desenha = () => {
     box.querySelectorAll('[data-dt]').forEach(b => b.classList.toggle('on', b.dataset.dt === st.tipo));
     $('#dia-h').style.display = st.tipo === 'T' ? '' : 'none';
