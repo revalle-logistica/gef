@@ -177,6 +177,7 @@ function api(token, acao, dados) {
     if (!a) throw new Error('Ação inválida.');
     if (a.admin && u.perfil !== 'ADMIN' && !(a.dp && u.perfil === 'DP')) throw new Error('Somente o administrador pode fazer isso.');
     if (u.perfil === 'DP' && SO_ADMIN_SUP_[acao]) throw new Error('O perfil DP só consulta escalas e férias (não altera).');
+    if (u.perfil === 'LEITURA' && !LEITURA_OK_[acao]) throw new Error('O perfil Leitura só consulta (não altera). Peça outro perfil no Painel Logística.');
     if (u.perfil === 'ANALISTA' && !ANALISTA_OK_[acao]) throw new Error('O perfil Assistente / Analista só consulta e propõe alterações ao supervisor.');
     return { ok: true, data: a.f(u, dados) };
   } catch (e) {
@@ -275,12 +276,14 @@ function lista_(s) { return String(s || '').split(',').map(function (x) { return
 function uniq_(a) { return Array.from(new Set(a.filter(String))).sort(); }
 /** Administrador vê todos; supervisor vê só os colaboradores vinculados a ele na tela Cadastro. */
 /** Administrador e DP veem todos os colaboradores. */
+/** Perfil Leitura (dado pelo Painel a quem tem conta): só consulta, nas revendas liberadas. */
+var LEITURA_OK_ = { carregar: 1, logout: 1, trocarSenha: 1, exportPdf: 1, feriasDados: 1 };
 function veTudo_(u) { return u.perfil === 'ADMIN' || u.perfil === 'DP'; }
 /** Ações de escala/férias/QLP que o DP não faz (ele só consulta). */
 var SO_ADMIN_SUP_ = { liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
 function podeVer_(u, c) {
   if (veTudo_(u)) return true;
-  if (u.perfil === 'ANALISTA') {
+  if (u.perfil === 'ANALISTA' || u.perfil === 'LEITURA') {
     const rv = lista_(u.revendas), dp = lista_(u.setores);
     return (rv.indexOf('*') >= 0 || rv.indexOf(c.revenda) >= 0) && (dp.indexOf('*') >= 0 || dp.indexOf(departamentoChave(c)) >= 0);
   }

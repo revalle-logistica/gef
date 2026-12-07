@@ -973,23 +973,24 @@ function revalida() { const GF = grupoFuncao(); S.cols.forEach(c => { periodoDaS
 const veTudo = () => S.user && (S.user.perfil === 'ADMIN' || S.user.perfil === 'DP');
 const soLer = () => S.user && S.user.perfil === 'DP';
 const ehAnalista = () => S.user && S.user.perfil === 'ANALISTA';
+const ehLeitura = () => S.user && S.user.perfil === 'LEITURA';
 const aprovaProp = () => S.user && (S.user.perfil === 'ADMIN' || S.user.perfil === 'SUPERVISOR');
 const propsPend = c => (S.propostas || []).filter(p => p.status === 'PENDENTE' && (!c || p.matricula === c.matricula));
 const propPill = c => { const n = propsPend(c).length; return n ? `<span class="pill p-PROP" title="${ehAnalista() ? 'Sua proposta aguarda o supervisor' : 'Proposta do analista aguardando sua aprovação (aba Propostas)'}">✎ Proposta pendente</span>` : ''; };
 function render() {
-  const adm = S.user.perfil === 'ADMIN', dp = soLer(), an = ehAnalista();
-  document.body.classList.toggle('so-ler', dp || an);
+  const adm = S.user.perfil === 'ADMIN', dp = soLer(), an = ehAnalista(), le = ehLeitura();
+  document.body.classList.toggle('so-ler', dp || an || le);
   document.body.classList.toggle('analista', an);
-  const tabs = [['painel', 'chart', 'Painel'], ['resumo', 'list', 'Resumo'], ['escalas', 'cal', 'Escalas']].concat(dp || an ? [] : [['qlp', 'users', 'QLP']]).concat([['mes', 'cal', 'Mês'], ['ferias', 'sun', 'Férias'], ['choques', 'shield', 'Férias × Escala'], ['relacao', 'list', 'Colaboradores']])
-    .concat(an ? [] : [['cadastro', 'users', 'Cadastro']])
-    .concat(an || (aprovaProp() && S.propostas.length) ? [['propostas', 'edit', 'Propostas']] : [])
+  const tabs = [['painel', 'chart', 'Painel'], ['resumo', 'list', 'Resumo'], ['escalas', 'cal', 'Escalas']].concat(dp || an || le ? [] : [['qlp', 'users', 'QLP']]).concat([['mes', 'cal', 'Mês'], ['ferias', 'sun', 'Férias'], ['choques', 'shield', 'Férias × Escala'], ['relacao', 'list', 'Colaboradores']])
+    .concat(an || le ? [] : [['cadastro', 'users', 'Cadastro']])
+    .concat(!le && (an || (aprovaProp() && S.propostas.length)) ? [['propostas', 'edit', 'Propostas']] : [])
     .concat(adm || dp ? [['importar', 'up', 'Importar DP']] : []).concat(adm ? [['usuarios', 'key', 'Usuários']] : [])
     .concat([['regras', 'shield', 'Regras']]);
   if (!tabs.some(t => t[0] === S.view)) S.view = 'escalas';
   root.innerHTML = `<header class="top"><div class="top-in"><span class="logo">R</span>
     <div class="br"><b>GEF · Gestão de Férias e Escala</b><small>${esc(S.cfg.EMPRESA || 'Revalle')}</small></div>
     <nav class="nav">${tabs.map(([k, i, t]) => `<button type="button" data-v="${k}" aria-current="${S.view === k}">${ic(i)}${t}${k === 'usuarios' && S.pend ? `<em>${S.pend}</em>` : ''}${k === 'cadastro' && nPendCad() ? `<em>${nPendCad()}</em>` : ''}${k === 'propostas' && propsPend().length ? `<em>${propsPend().length}</em>` : ''}</button>`).join('')}</nav>
-    <div class="usr"><span>${esc(S.user.nome.split(' ')[0])}${adm ? ' · admin' : dp ? ' · DP' : an ? ' · analista' : ''}</span>
+    <div class="usr"><span>${esc(S.user.nome.split(' ')[0])}${adm ? ' · admin' : dp ? ' · DP' : an ? ' · analista' : le ? ' · leitura' : ''}</span>
       <button class="btn sm" type="button" data-a="senha" title="Trocar senha" aria-label="Trocar senha">${ic('key')}</button>
       <button class="btn sm" type="button" data-a="sair">Sair</button></div></div></header><main id="main"></main>`;
   root.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { S.view = b.dataset.v; render(); }; });
@@ -1269,7 +1270,7 @@ function linhaHtml(c) {
     ${semanaReal(c)}
     <div class="hr">${c.val ? minParaHm(c.val.total) : '–'}${c.escala && c.escala.ate ? `<small class="ate${c.escala.ate <= isoMaisDias(S.semana, 13) ? ' vence' : ''}" title="Este período da escala vale até ${dataBr(c.escala.ate)}">até ${dataBr(c.escala.ate).slice(0, 5)}</small>` : ''}</div>
     <div class="stc"><span class="pill p-${s}"><span class="dot d-${s}"></span>${ROT[s]}</span>${libPill(c)}${propPill(c)}</div>
-    <div><button type="button" class="btn sm" data-ed="${esc(c.matricula)}">${soLer() ? 'Ver' : ehAnalista() ? 'Propor' : c.escala ? 'Editar' : 'Montar'}</button></div></div>`;
+    <div><button type="button" class="btn sm" data-ed="${esc(c.matricula)}">${soLer() || ehLeitura() ? 'Ver' : ehAnalista() ? 'Propor' : c.escala ? 'Editar' : 'Montar'}</button></div></div>`;
 }
 
 /* ================= editor individual ================= */
@@ -2780,7 +2781,7 @@ const PAINEL = 'https://logistica-revalle.vercel.app/';
 function desenhaUsuarios(m) {
   const U = S.users, pend = U.filter(u => u.status === 'PENDENTE'), out = U.filter(u => u.status !== 'PENDENTE');
   const esc2 = a => a.includes('*') ? 'todas' : a.join(', ') || '—';
-  const linha = u => `<div class="us"><div><b>${esc(u.nome)}</b> <span class="pill ${u.status === 'ATIVO' ? 'p-OK' : u.status === 'PENDENTE' ? 'p-ALERTA' : 'p-ERRO'}">${u.status === 'ATIVO' ? (u.perfil === 'ADMIN' ? 'Administrador' : u.perfil === 'DP' ? 'DP' : u.perfil === 'ANALISTA' ? 'Assistente / Analista' : 'Supervisor') : u.status === 'PENDENTE' ? 'Aguardando aprovação' : 'Bloqueado'}</span>
+  const linha = u => `<div class="us"><div><b>${esc(u.nome)}</b> <span class="pill ${u.status === 'ATIVO' ? 'p-OK' : u.status === 'PENDENTE' ? 'p-ALERTA' : 'p-ERRO'}">${u.status === 'ATIVO' ? (u.perfil === 'ADMIN' ? 'Administrador' : u.perfil === 'DP' ? 'DP' : u.perfil === 'ANALISTA' ? 'Assistente / Analista' : u.perfil === 'LEITURA' ? 'Leitura' : 'Supervisor') : u.status === 'PENDENTE' ? 'Aguardando aprovação' : 'Bloqueado'}</span>
       <small>${esc(u.login)}${u.telefone ? ' · ' + esc(u.telefone) : ''} · cadastro ${esc(dh(u.criadoEm))}${u.ultimoAcesso ? ' · último acesso ' + esc(dh(u.ultimoAcesso)) : ''}</small>
       ${u.status !== 'PENDENTE' ? `<small>Revenda: ${esc(esc2(u.revendas))}${u.perfil === 'ANALISTA' ? ' · Departamento: ' + esc(u.setores.includes('*') ? 'todos' : u.setores.map(depNome).join(', ')) : ' · ' + S.cols.filter(c => c.supervisor === u.id).length + ' colaboradores vinculados'}</small>` : ''}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
