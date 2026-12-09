@@ -2396,41 +2396,84 @@ function alertasDiarios_() {
   return { prazoDP: a, janela: b };
 }
 /**
- * Avisa os supervisores quando a janela de alteração da escala abre (dia 1) e quando fecha (dia seguinte ao limite).
- * Cada aviso sai uma vez (gef.props: ALERTA_JANELA_<início do ciclo>_ABRE / _FECHA); se o dia falhar, os dias seguintes cobrem.
+ * Avisos da janela de alteração da escala aos supervisores (cada um sai uma vez por ciclo; gef.props ALERTA_JANELA_<ciclo>_<tipo>):
+ *  ABRE   dia 1 (até o dia 4): janela aberta, prazo e a lista da equipe a revisar
+ *  LEMB   dia 5 (até a véspera do limite): lembrete só para quem ainda tem colaborador sem revisar
+ *  ULT    dia-limite (10): último dia, só para quem ainda tem pendência
+ *  FECHA  dia seguinte ao limite (até 5 dias): prazo encerrado; quem não foi revisado segue com a escala atual
+ * Revisado = escala salva desde a abertura da janela cobrindo o novo ciclo (alterada ou salva de novo, sem mudança).
  */
 function alertasJanela_() {
   const cfg = cfg_(), hoje = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), props = PropertiesService.getScriptProperties();
   if (String(cfg.TRAVA_ESCALA || 'S').toUpperCase() === 'N') return { motivo: 'trava desligada' };
   const c = cicloEscala(hoje, cfg), n = cicloEscala(isoMaisDias(c.fim, 1), cfg), r = podeEditarEscala(n.ini, hoje, cfg);
   if (!r.limite) return { motivo: 'sem janela' };
+  const lim = r.limite, lemb = n.mesJanela + '-05';
   let tipo = '';
-  if (r.ok) tipo = 'ABRE';
-  else if (hoje > r.limite && hoje <= isoMaisDias(r.limite, 5)) tipo = 'FECHA';
-  if (!tipo) return { motivo: 'fora dos dias de aviso', proxima: n.nome, abre: n.abre, limite: r.limite };
+  if (hoje === lim) tipo = 'ULT';
+  else if (r.ok && hoje >= lemb && lemb < lim) tipo = 'LEMB';
+  else if (r.ok && hoje <= isoMaisDias(n.abre, 3)) tipo = 'ABRE';
+  else if (!r.ok && hoje > lim && hoje <= isoMaisDias(lim, 5)) tipo = 'FECHA';
+  if (!tipo) return { motivo: 'fora dos dias de aviso', proxima: n.nome, abre: n.abre, limite: lim };
   const chave = 'ALERTA_JANELA_' + n.ini + '_' + tipo;
   if (props.getProperty(chave)) return { ja: chave };
-  const link = cfg.LINK_SISTEMA || 'https://revalle-logistica.github.io/gef/', br = brData_, nm = n.nome;
-  const sups = ler_('Usuarios').filter(function (u) { return u.status === 'ATIVO' && u.perfil === 'SUPERVISOR' && emailDe_(u); });
-  const corpo = function (u) {
-    const ola = '<p>Olá, <b>' + h_(String(u.nome || '').split(' ')[0]) + '</b>!</p>';
-    const meio = tipo === 'ABRE'
-      ? '<p>Está <b>aberta a janela</b> para revisar a escala de <b>' + nm + '</b> (' + br(n.ini) + ' a ' + br(n.fim) + ').</p>' +
-        '<div style="background:#e7f6ec;border-left:4px solid #1f9d55;border-radius:8px;padding:12px 14px;margin:14px 0"><b style="font-size:18px;color:#0b2a6b">Prazo: até ' + br(r.limite) + '</b><br>Depois disso a escala trava e vai para o DP lançar no ponto.</div>' +
-        '<p>Revise a escala da sua equipe e ajuste o que for preciso. Se não houver alteração, a escala atual continua valendo.</p>'
-      : '<p>Foi <b>encerrado o prazo</b> para alterar a escala de <b>' + nm + '</b> (o prazo foi até ' + br(r.limite) + ').</p>' +
-        '<div style="background:#fdecea;border-left:4px solid #c0392b;border-radius:8px;padding:12px 14px;margin:14px 0"><b style="font-size:16px;color:#0b2a6b">A escala está travada.</b><br>O DP já pode lançar no ponto.</div>' +
-        '<p>Colaborador novo (sem escala) pode ser lançado a qualquer momento. Caso excepcional: abra o colaborador no GEF e toque em <b>"Pedir liberação"</b>.</p>';
-    return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;color:#0c1a33">' +
-      '<div style="background:#0b2a6b;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0"><b style="font-size:18px">GEF · ' + (tipo === 'ABRE' ? 'janela aberta para revisar a escala' : 'prazo de alteração encerrado') + '</b></div>' +
-      '<div style="border:1px solid #dbe2ee;border-top:0;border-radius:0 0 12px 12px;padding:20px">' + ola + meio +
-      '<p style="text-align:center;margin:24px 0 8px"><a href="' + h_(link) + '" style="background:#1446c8;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold">Abrir o GEF</a></p></div></div>';
+
+  // pendências por supervisor
+  const revisado = {}, temEsc = {};
+  ler_('Escalas').forEach(function (e) {
+    temEsc[e.matricula] = 1;
+    const cobre = e.vigencia <= n.fim && (!e.ate || e.ate >= n.ini);
+    if (cobre && String(e.atualizadoEm || '').slice(0, 10) >= n.abre) revisado[e.matricula] = 1;
+  });
+  const pend = {}, total = {};
+  ler_('Colaboradores').filter(function (x) { return x.ativo !== 'N' && x.supervisor && contaNaProntidao(x.situacao); }).forEach(function (x) {
+    total[x.supervisor] = (total[x.supervisor] || 0) + 1;
+    if (!revisado[x.matricula]) (pend[x.supervisor] = pend[x.supervisor] || []).push({ nome: x.nome, funcao: x.funcao, sem: !temEsc[x.matricula] });
+  });
+  const link = cfg.LINK_SISTEMA || 'https://revalle-logistica.github.io/gef/', br = function (d) { return brData_(d).slice(0, 5); }, nm = n.nome;
+  const faltam = Math.round((Date.parse(lim) - Date.parse(hoje)) / 864e5) + 1;
+  const sups = ler_('Usuarios').filter(function (u) { return u.status === 'ATIVO' && u.perfil === 'SUPERVISOR' && emailDe_(u); })
+    .filter(function (u) { return tipo === 'ABRE' || tipo === 'FECHA' ? total[u.id] : (pend[u.id] || []).length; });
+  const cores = { ABRE: ['#1f9d55', '#e7f6ec'], LEMB: ['#e8a317', '#fff7e6'], ULT: ['#c0392b', '#fdecea'], FECHA: ['#44526b', '#eef2f9'] };
+  const titulo = { ABRE: 'janela aberta para revisar a escala', LEMB: 'lembrete: revise a escala', ULT: 'último dia para revisar a escala', FECHA: 'prazo de alteração encerrado' }[tipo];
+  const assunto = {
+    ABRE: 'GEF · escala de ' + nm + ': revise até ' + br(lim),
+    LEMB: 'GEF · lembrete: faltam ' + faltam + ' dias para revisar a escala de ' + nm,
+    ULT: 'GEF · HOJE é o último dia para revisar a escala de ' + nm,
+    FECHA: 'GEF · escala de ' + nm + ': prazo de alteração encerrado' }[tipo];
+  const lista = function (L) {
+    if (!L || !L.length) return '<p style="color:#1f9d55"><b>✔ Toda a sua equipe já foi revisada.</b></p>';
+    L = L.slice().sort(function (a, b) { return a.nome.localeCompare(b.nome); });
+    return '<p style="margin:16px 0 6px;font-weight:bold;color:#0b2a6b">' + (tipo === 'FECHA' ? 'Não revisados — seguem com a escala atual' : 'A revisar') + ' (' + L.length + ')</p>' +
+      '<ul style="margin:0;padding-left:20px;font-size:13px">' + L.map(function (x) { return '<li>' + h_(x.nome) + ' <span style="color:#44526b">· ' + h_(x.funcao) + (x.sem ? ' · <b style="color:#c0392b">sem escala</b>' : '') + '</span></li>'; }).join('') + '</ul>';
   };
-  const assunto = tipo === 'ABRE' ? 'GEF · escala de ' + nm + ': revise até ' + br(r.limite) : 'GEF · escala de ' + nm + ': prazo de alteração encerrado';
+  const como = '<p style="font-size:13px;color:#44526b;margin-top:16px"><b>Como revisar:</b> no GEF, abra o colaborador e toque em <b>"Alterar a partir de ' + br(n.ini) + '"</b>. Ajuste o que mudar e salve. ' +
+    'Se nada mudar, <b>salve do mesmo jeito</b>: assim ele conta como revisado.</p>';
+  const corpo = function (u) {
+    const L = pend[u.id] || [], cor = cores[tipo];
+    const caixa = function (t, sub) { return '<div style="background:' + cor[1] + ';border-left:4px solid ' + cor[0] + ';border-radius:8px;padding:12px 14px;margin:14px 0"><b style="font-size:18px;color:#0b2a6b">' + t + '</b><br>' + sub + '</div>'; };
+    const meio = {
+      ABRE: '<p>Está <b>aberta a janela</b> para revisar a escala de <b>' + nm + '</b> (' + br(n.ini) + ' a ' + br(n.fim) + ').</p>' +
+        caixa('Prazo: até ' + br(lim) + ' · ' + faltam + ' dias', 'Depois disso a escala trava e vai para o DP lançar no ponto.') + lista(L) + como,
+      LEMB: '<p>Lembrete: a janela para revisar a escala de <b>' + nm + '</b> fecha em <b>' + br(lim) + '</b>.</p>' +
+        caixa('Faltam ' + faltam + ' dias', 'Ainda há colaboradores da sua equipe sem revisão.') + lista(L) + como,
+      ULT: '<p><b>Hoje é o último dia</b> para revisar a escala de <b>' + nm + '</b>.</p>' +
+        caixa('Prazo encerra hoje, ' + br(lim), 'Amanhã a escala trava e vai para o DP.') + lista(L) + como,
+      FECHA: '<p>Foi <b>encerrado o prazo</b> para alterar a escala de <b>' + nm + '</b> (até ' + br(lim) + '). A escala está travada e o DP já pode lançar no ponto.</p>' +
+        (L.length ? lista(L) : '<p style="color:#1f9d55"><b>✔ Toda a sua equipe foi revisada. Obrigado!</b></p>') +
+        '<p style="font-size:13px;color:#44526b">Colaborador novo (sem escala) pode ser lançado a qualquer momento. Caso excepcional: abra o colaborador no GEF e toque em <b>"Pedir liberação"</b>.</p>'
+    }[tipo];
+    return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;color:#0c1a33">' +
+      '<div style="background:#0b2a6b;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0"><b style="font-size:18px">GEF · ' + titulo + '</b></div>' +
+      '<div style="border:1px solid #dbe2ee;border-top:0;border-radius:0 0 12px 12px;padding:20px"><p>Olá, <b>' + h_(String(u.nome || '').split(' ')[0]) + '</b>!</p>' + meio +
+      (tipo !== 'FECHA' ? '<p style="text-align:center;margin:24px 0 8px"><a href="' + h_(link) + '" style="background:#1446c8;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold">Abrir o GEF e revisar</a></p>' : '') + '</div></div>';
+  };
   let env = 0;
   sups.forEach(function (u) { try { MailApp.sendEmail({ to: emailDe_(u), subject: assunto, htmlBody: corpo(u), name: 'GEF · ' + (cfg.EMPRESA || 'Revalle') }); env++; } catch (e) { /* segue */ } });
   props.setProperty(chave, agora_());
-  log_(null, '', tipo === 'ABRE' ? 'aviso de janela aberta' : 'aviso de janela fechada', nm + ' · ' + env + ' supervisores');
+  // marca os avisos anteriores como passados (não reenvia um aviso atrasado depois de um mais novo)
+  ({ LEMB: ['ABRE'], ULT: ['ABRE', 'LEMB'], FECHA: ['ABRE', 'LEMB', 'ULT'] }[tipo] || []).forEach(function (t) { const k = 'ALERTA_JANELA_' + n.ini + '_' + t; if (!props.getProperty(k)) props.setProperty(k, 'pulado ' + agora_()); });
+  log_(null, '', 'aviso da janela da escala (' + tipo + ')', nm + ' · ' + env + ' supervisores');
   return { tipo: tipo, ciclo: nm, enviados: env };
 }
 
