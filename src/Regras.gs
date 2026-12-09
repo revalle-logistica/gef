@@ -454,3 +454,12 @@ function janelaEscala(hoje, cfg) {
   var p2 = cicloEscala(isoMaisDias(prox.fim, 1), cfg), r2 = podeEditarEscala(p2.ini, hoje, cfg);
   return { atual: c, prox: p2, aberta: !!r2.ok, abre: p2.abre, limite: r2.limite || '' };
 }
+
+/** Até que dia a escala já está publicada para o colaborador: fim do último ciclo cujo prazo de alteração já fechou.
+ *  '' = sem limite (trava desligada). */
+function escalaPublicadaAte(hoje, cfg) {
+  cfg = cfg || {};
+  if (String(cfg.TRAVA_ESCALA == null || cfg.TRAVA_ESCALA === '' ? 'S' : cfg.TRAVA_ESCALA).toUpperCase() === 'N') return '';
+  var c = cicloEscala(hoje, cfg), n = cicloEscala(isoMaisDias(c.fim, 1), cfg), r = podeEditarEscala(n.ini, hoje, cfg);
+  return !r.ok && r.limite && hoje > r.limite ? n.fim : c.fim;
+}

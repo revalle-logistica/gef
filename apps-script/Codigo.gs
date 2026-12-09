@@ -98,7 +98,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -107,7 +107,7 @@ function setup() { Logger.log('Base de dados: ' + ss_().getUrl()); }
 /* ---------------- roteador ---------------- */
 // rotas montadas na chamada (as funções ficam em outros arquivos .gs)
 function rotas_() {
-  return { PUBLICAS: { registrar: registrar_, login: login_, minhaEscala: minhaEscala_, centralFeed: centralFeed_, alertaPrazo: alertasPrazoDP_, ajusteInicio: ajusteInicioEscala_, diagProntidao: diagProntidao_, ajusteFeriasManuais: ajusteFeriasManuais_, abrirAnoFerias: feriasAbrirAnoAuto_ }, PRIVADAS: {
+  return { PUBLICAS: { registrar: registrar_, login: login_, minhaEscala: minhaEscala_, centralFeed: centralFeed_, alertaPrazo: alertasDiarios_, ajusteInicio: ajusteInicioEscala_, diagProntidao: diagProntidao_, ajusteFeriasManuais: ajusteFeriasManuais_, abrirAnoFerias: feriasAbrirAnoAuto_ }, PRIVADAS: {
   gerarLink: { f: gerarLink_ },
   gerarLinksLote: { f: gerarLinksLote_ },
   carregar: { f: carregar_ },
@@ -1100,7 +1100,7 @@ function minhaEscala_(d) {
   const e = escalaObj_(ler_('Escalas').filter(function (x) { return x.matricula === c.matricula; }), Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'));
   const desde = Utilities.formatDate(new Date(Date.now() - 70 * 864e5), TZ, 'yyyy-MM-dd');
   return {
-    nome: c.nome, funcao: c.funcao, revenda: c.revenda, empresa: cfg_().EMPRESA,
+    nome: c.nome, funcao: c.funcao, revenda: c.revenda, empresa: cfg_().EMPRESA, publicadaAte: escalaPublicadaAte(hoje_(), cfg_()),
     escala: e,
     ferias: ler_('Ferias').filter(function (f) { return f.matricula === c.matricula; }).map(function (f) { return { inicio: f.inicio, fim: f.fim }; }),
     feriados: ler_('Feriados').filter(function (f) { return f.revenda === c.revenda; }).map(function (f) { return { data: f.data, descricao: f.descricao, tipo: f.tipo, contaAlerta: f.contaAlerta }; }),
@@ -2388,6 +2388,52 @@ function diagProntidao_() {
   return out;
 }
 
+/** Rotina diária (pg_cron): prazos de liberação ao DP + avisos da janela de alteração da escala. */
+function alertasDiarios_() {
+  let a = {}, b = {};
+  try { a = alertasPrazoDP_(); } catch (e) { a = { erro: String(e.message || e) }; }
+  try { b = alertasJanela_(); } catch (e) { b = { erro: String(e.message || e) }; }
+  return { prazoDP: a, janela: b };
+}
+/**
+ * Avisa os supervisores quando a janela de alteração da escala abre (dia 1) e quando fecha (dia seguinte ao limite).
+ * Cada aviso sai uma vez (gef.props: ALERTA_JANELA_<início do ciclo>_ABRE / _FECHA); se o dia falhar, os dias seguintes cobrem.
+ */
+function alertasJanela_() {
+  const cfg = cfg_(), hoje = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), props = PropertiesService.getScriptProperties();
+  if (String(cfg.TRAVA_ESCALA || 'S').toUpperCase() === 'N') return { motivo: 'trava desligada' };
+  const c = cicloEscala(hoje, cfg), n = cicloEscala(isoMaisDias(c.fim, 1), cfg), r = podeEditarEscala(n.ini, hoje, cfg);
+  if (!r.limite) return { motivo: 'sem janela' };
+  let tipo = '';
+  if (r.ok) tipo = 'ABRE';
+  else if (hoje > r.limite && hoje <= isoMaisDias(r.limite, 5)) tipo = 'FECHA';
+  if (!tipo) return { motivo: 'fora dos dias de aviso', proxima: n.nome, abre: n.abre, limite: r.limite };
+  const chave = 'ALERTA_JANELA_' + n.ini + '_' + tipo;
+  if (props.getProperty(chave)) return { ja: chave };
+  const link = cfg.LINK_SISTEMA || 'https://revalle-logistica.github.io/gef/', br = brData_, nm = n.nome;
+  const sups = ler_('Usuarios').filter(function (u) { return u.status === 'ATIVO' && u.perfil === 'SUPERVISOR' && emailDe_(u); });
+  const corpo = function (u) {
+    const ola = '<p>Olá, <b>' + h_(String(u.nome || '').split(' ')[0]) + '</b>!</p>';
+    const meio = tipo === 'ABRE'
+      ? '<p>Está <b>aberta a janela</b> para revisar a escala de <b>' + nm + '</b> (' + br(n.ini) + ' a ' + br(n.fim) + ').</p>' +
+        '<div style="background:#e7f6ec;border-left:4px solid #1f9d55;border-radius:8px;padding:12px 14px;margin:14px 0"><b style="font-size:18px;color:#0b2a6b">Prazo: até ' + br(r.limite) + '</b><br>Depois disso a escala trava e vai para o DP lançar no ponto.</div>' +
+        '<p>Revise a escala da sua equipe e ajuste o que for preciso. Se não houver alteração, a escala atual continua valendo.</p>'
+      : '<p>Foi <b>encerrado o prazo</b> para alterar a escala de <b>' + nm + '</b> (o prazo foi até ' + br(r.limite) + ').</p>' +
+        '<div style="background:#fdecea;border-left:4px solid #c0392b;border-radius:8px;padding:12px 14px;margin:14px 0"><b style="font-size:16px;color:#0b2a6b">A escala está travada.</b><br>O DP já pode lançar no ponto.</div>' +
+        '<p>Colaborador novo (sem escala) pode ser lançado a qualquer momento. Caso excepcional: abra o colaborador no GEF e toque em <b>"Pedir liberação"</b>.</p>';
+    return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;color:#0c1a33">' +
+      '<div style="background:#0b2a6b;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0"><b style="font-size:18px">GEF · ' + (tipo === 'ABRE' ? 'janela aberta para revisar a escala' : 'prazo de alteração encerrado') + '</b></div>' +
+      '<div style="border:1px solid #dbe2ee;border-top:0;border-radius:0 0 12px 12px;padding:20px">' + ola + meio +
+      '<p style="text-align:center;margin:24px 0 8px"><a href="' + h_(link) + '" style="background:#1446c8;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold">Abrir o GEF</a></p></div></div>';
+  };
+  const assunto = tipo === 'ABRE' ? 'GEF · escala de ' + nm + ': revise até ' + br(r.limite) : 'GEF · escala de ' + nm + ': prazo de alteração encerrado';
+  let env = 0;
+  sups.forEach(function (u) { try { MailApp.sendEmail({ to: emailDe_(u), subject: assunto, htmlBody: corpo(u), name: 'GEF · ' + (cfg.EMPRESA || 'Revalle') }); env++; } catch (e) { /* segue */ } });
+  props.setProperty(chave, agora_());
+  log_(null, '', tipo === 'ABRE' ? 'aviso de janela aberta' : 'aviso de janela fechada', nm + ' · ' + env + ' supervisores');
+  return { tipo: tipo, ciclo: nm, enviados: env };
+}
+
 
 // ===================== Migracao.gs =====================
 /**
@@ -2908,4 +2954,13 @@ function janelaEscala(hoje, cfg) {
   if (r.ok || hoje <= r.limite) return { atual: c, prox: prox, aberta: !!r.ok, abre: prox.abre, limite: r.limite || '' };
   var p2 = cicloEscala(isoMaisDias(prox.fim, 1), cfg), r2 = podeEditarEscala(p2.ini, hoje, cfg);
   return { atual: c, prox: p2, aberta: !!r2.ok, abre: p2.abre, limite: r2.limite || '' };
+}
+
+/** Até que dia a escala já está publicada para o colaborador: fim do último ciclo cujo prazo de alteração já fechou.
+ *  '' = sem limite (trava desligada). */
+function escalaPublicadaAte(hoje, cfg) {
+  cfg = cfg || {};
+  if (String(cfg.TRAVA_ESCALA == null || cfg.TRAVA_ESCALA === '' ? 'S' : cfg.TRAVA_ESCALA).toUpperCase() === 'N') return '';
+  var c = cicloEscala(hoje, cfg), n = cicloEscala(isoMaisDias(c.fim, 1), cfg), r = podeEditarEscala(n.ini, hoje, cfg);
+  return !r.ok && r.limite && hoje > r.limite ? n.fim : c.fim;
 }
