@@ -49,6 +49,7 @@ const CFG_PADRAO = [
   ['FERIAS_TRAVA', '', 'A partir desta data, férias confirmadas só mudam por solicitação aprovada pelo DP (vazio = sem trava)'],
   ['FERIAS_ANTECEDENCIA', '45', 'Dias mínimos de antecedência do início das férias para pedir alteração'],
   ['TRAVA_ESCALA', 'S', 'Escala em ciclos de 2 meses (dez–jan, fev–mar…): o supervisor só altera o próximo ciclo, do dia 1 ao dia-limite do último mês do ciclo atual (S/N)'],
+  ['TRAVA_CICLO_INICIO', '2027-03', 'Mês em que começam os ciclos de 2 meses da escala (antes disso, o primeiro bloco já fechado)'],
   ['TRAVA_ESCALA_DIA', '10', 'Dia-limite do mês para alterar a escala do próximo ciclo'],
   ['ESCALA_PEDIDOS', '[]', 'Pedidos dos supervisores para liberar a alteração da escala fora da janela'],
   ['ESCALA_LIBERACOES', '{}', 'Colaboradores liberados pelo administrador/DP para alterar a escala fora da janela (por matrícula, com data final)'],

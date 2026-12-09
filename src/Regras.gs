@@ -417,27 +417,31 @@ function validarSemanaReal(sem, ctx) {
 }
 
 /* ---------------- trava da escala por ciclo de 2 meses ---------------- */
-/** Ciclo de 2 meses da data: dez–jan, fev–mar, abr–mai, jun–jul, ago–set, out–nov. */
-function cicloEscala(iso) {
+/** Ciclo de 2 meses da data, contado a partir de TRAVA_CICLO_INICIO (padrão 2027-03: mar–abr, mai–jun, jul–ago…).
+ *  O que vem antes do início é o primeiro bloco (até fev/27), já fechado. */
+function cicloEscala(iso, cfg) {
   var MC = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
-  var y = +String(iso).slice(0, 4), m = +String(iso).slice(5, 7);
-  var sm = m % 2 === 0 ? m : m - 1, sy = y;
-  if (sm === 0) { sm = 12; sy = y - 1; }
-  var em = sm === 12 ? 1 : sm + 1, ey = sm === 12 ? sy + 1 : sy;
-  var ult = new Date(Date.UTC(ey, em, 0)).getUTCDate();
-  // janela de alteração: do dia 1 ao dia-limite do mês anterior ao ciclo (último mês do ciclo anterior)
-  var am = sm === 1 ? 12 : sm - 1, ay = sm === 1 ? sy - 1 : sy;
-  return { ini: sy + '-' + p2(sm) + '-01', fim: ey + '-' + p2(em) + '-' + p2(ult), nome: MC[sm - 1] + '–' + MC[em - 1] + '/' + String(ey).slice(2),
-    abre: ay + '-' + p2(am) + '-01', mesJanela: ay + '-' + p2(am) };
+  var a = String((cfg && cfg.TRAVA_CICLO_INICIO) || '2027-03'), ay0 = +a.slice(0, 4), am0 = +a.slice(5, 7);
+  var y = +String(iso).slice(0, 4), m = +String(iso).slice(5, 7), d = (y * 12 + m) - (ay0 * 12 + am0);
+  var ultDia = function (yy, mm) { return new Date(Date.UTC(yy, mm, 0)).getUTCDate(); };
+  if (d < 0) {
+    var fy = am0 === 1 ? ay0 - 1 : ay0, fm = am0 === 1 ? 12 : am0 - 1;
+    return { ini: '0000-01-01', fim: fy + '-' + p2(fm) + '-' + p2(ultDia(fy, fm)), nome: 'dez–' + MC[fm - 1] + '/' + String(fy).slice(2), abre: '9999-12-01', mesJanela: '0000-01', inicial: true };
+  }
+  var k = ay0 * 12 + am0 - 1 + 2 * Math.floor(d / 2), sy = Math.floor(k / 12), sm = k % 12 + 1;
+  var e = k + 1, ey = Math.floor(e / 12), em = e % 12 + 1, w = k - 1, wy = Math.floor(w / 12), wm = w % 12 + 1;
+  return { ini: sy + '-' + p2(sm) + '-01', fim: ey + '-' + p2(em) + '-' + p2(ultDia(ey, em)), nome: MC[sm - 1] + '–' + MC[em - 1] + '/' + String(ey).slice(2),
+    abre: wy + '-' + p2(wm) + '-01', mesJanela: wy + '-' + p2(wm) };
 }
 /** Diz se o supervisor pode alterar a escala (ou um dia) na data dt, hoje. cfg: TRAVA_ESCALA (S/N) e TRAVA_ESCALA_DIA. */
 function podeEditarEscala(dt, hoje, cfg) {
   cfg = cfg || {};
   if (String(cfg.TRAVA_ESCALA == null || cfg.TRAVA_ESCALA === '' ? 'S' : cfg.TRAVA_ESCALA).toUpperCase() === 'N') return { ok: true };
   var dia = Math.min(28, Math.max(1, parseInt(cfg.TRAVA_ESCALA_DIA, 10) || 10));
-  var c = cicloEscala(dt), lim = c.mesJanela + '-' + (dia < 10 ? '0' : '') + dia;
+  var c = cicloEscala(dt, cfg), lim = c.mesJanela + '-' + (dia < 10 ? '0' : '') + dia;
   var br = function (x) { return x.slice(8, 10) + '/' + x.slice(5, 7); };
+  if (c.inicial) return { ok: false, ciclo: c, limite: '', motivo: 'A escala de ' + c.nome + ' está fechada.' };
   if (hoje >= c.abre && hoje <= lim) return { ok: true, ciclo: c, limite: lim };
   return { ok: false, ciclo: c, limite: lim, motivo: hoje < c.abre
     ? 'A escala de ' + c.nome + ' ainda não abriu: ela pode ser alterada de ' + br(c.abre) + ' a ' + br(lim) + '.'
@@ -445,8 +449,8 @@ function podeEditarEscala(dt, hoje, cfg) {
 }
 /** Janela que está aberta agora (ou a próxima que vai abrir), para mostrar na tela. */
 function janelaEscala(hoje, cfg) {
-  var c = cicloEscala(hoje), prox = cicloEscala(isoMaisDias(c.fim, 1)), r = podeEditarEscala(prox.ini, hoje, cfg);
+  var c = cicloEscala(hoje, cfg), prox = cicloEscala(isoMaisDias(c.fim, 1), cfg), r = podeEditarEscala(prox.ini, hoje, cfg);
   if (r.ok || hoje <= r.limite) return { atual: c, prox: prox, aberta: !!r.ok, abre: prox.abre, limite: r.limite || '' };
-  var p2 = cicloEscala(isoMaisDias(prox.fim, 1)), r2 = podeEditarEscala(p2.ini, hoje, cfg);
+  var p2 = cicloEscala(isoMaisDias(prox.fim, 1), cfg), r2 = podeEditarEscala(p2.ini, hoje, cfg);
   return { atual: c, prox: p2, aberta: !!r2.ok, abre: p2.abre, limite: r2.limite || '' };
 }
