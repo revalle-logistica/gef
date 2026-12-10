@@ -865,7 +865,7 @@ function vEscalas(m) {
     else if (t.dataset.ac === 'pdf') ocupado(t, () => pdfServidor(alvo().lista.map(c => c.matricula), 'fichas', S.semana));
     else if (t.dataset.ac === 'pdfmes') ocupado(t, () => pdfServidor(alvo().lista.map(c => c.matricula), 'fichas', '', mesDaSemana()));
     else if (t.dataset.ac === 'quadro') ocupado(t, () => pdfServidor(alvo().lista.map(c => c.matricula), 'quadro', S.semana));
-    else if (t.dataset.ac === 'links') ocupado(t, () => linksLote(alvo().lista));
+    else if (t.dataset.ac === 'linkunico') compartilharLinkUnico();
     else if (t.dataset.ac === 'quadromes') ocupado(t, () => pdfServidor(alvo().lista.map(c => c.matricula), 'quadro', '', mesDaSemana()));
   };
   m.onchange = e => {
@@ -900,7 +900,7 @@ function acoes() {
     <button type="button" class="btn sm" data-ac="pdf" title="Uma ficha em PDF por colaborador, com a semana escolhida">${ic('pdf')}Fichas da semana</button>
     <button type="button" class="btn sm" data-ac="pdfmes" title="Uma ficha em PDF por colaborador, com o mês inteiro e o horário de cada dia">${ic('pdf')}Fichas do mês</button>
     <button type="button" class="btn sm" data-ac="quadro" title="Quadro da semana em PDF">${ic('pdf')}Quadro da semana</button>
-    <button type="button" class="btn sm" data-ac="links" title="Link da escala de cada colaborador da lista, para mandar pelo WhatsApp">${ic('copy')}Links dos colaboradores</button>
+    <button type="button" class="btn sm" data-ac="linkunico" title="Link único: o colaborador escolhe a revenda e informa a matrícula">${ic('copy')}Link da escala para o time</button>
     <button type="button" class="btn sm" data-ac="quadromes" title="Quadro do mês inteiro em PDF, com o horário de cada dia">${ic('pdf')}Quadro do mês</button>`;
 }
 function semana(e) {
@@ -924,7 +924,7 @@ function semanaReal(c) {
 function linhaHtml(c) {
   const s = st(c);
   return `<div class="ln"><input type="checkbox" data-sel="${esc(c.matricula)}" ${S.sel.has(c.matricula) ? 'checked' : ''} aria-label="Selecionar ${esc(c.nome)}">
-    <div class="nm"><b><button type="button" class="lkb${c.temLink ? ' on' : ''}" data-link="${esc(c.matricula)}" title="${c.temLink ? 'Link da escala ativo: ver, enviar ou cancelar' : 'Gerar link da escala para o colaborador'}" aria-label="Link da escala de ${esc(c.nome)}">📲</button>${esc(c.nome)}${c.tele ? '<span class="tg">TELE</span>' : ''}${c.sem.some(d => d.tipo === 'FER') ? '<span class="tg tv">FÉRIAS</span>' : ''}${c.avisos.length ? `<span class="tg th" title="${esc(c.avisos.join(' '))}">FERIADO</span>` : ''}${c.semVal && c.semVal.status === 'ERRO' && c.sem.some(d => d.ajuste) ? `<span class="tg th" title="${esc(c.semVal.msgs.filter(x => x.nivel === 'erro').map(x => x.texto).join(' '))}">SEMANA COM ERRO</span>` : ''}</b><small>Matr. ${esc(codigoMatricula(c.matricula))} · ${esc(c.revenda)}</small></div>
+    <div class="nm"><b>${esc(c.nome)}${c.tele ? '<span class="tg">TELE</span>' : ''}${c.sem.some(d => d.tipo === 'FER') ? '<span class="tg tv">FÉRIAS</span>' : ''}${c.avisos.length ? `<span class="tg th" title="${esc(c.avisos.join(' '))}">FERIADO</span>` : ''}${c.semVal && c.semVal.status === 'ERRO' && c.sem.some(d => d.ajuste) ? `<span class="tg th" title="${esc(c.semVal.msgs.filter(x => x.nivel === 'erro').map(x => x.texto).join(' '))}">SEMANA COM ERRO</span>` : ''}</b><small>Matr. ${esc(codigoMatricula(c.matricula))} · ${esc(c.revenda)}</small></div>
     <div class="fn">${esc(c.funcao)}<small>${esc(detalheCad(c))}</small></div>
     ${semanaReal(c)}
     <div class="hr">${c.val ? minParaHm(c.val.total) : '–'}${c.escala && c.escala.ate ? `<small class="ate${c.escala.ate <= isoMaisDias(S.semana, 13) ? ' vence' : ''}" title="Este período da escala vale até ${dataBr(c.escala.ate)}">até ${dataBr(c.escala.ate).slice(0, 5)}</small>` : ''}</div>
@@ -1159,6 +1159,14 @@ function reativarRemovidos(L) {
 /** Mensagem do link para o WhatsApp. */
 const msgLink = (nome, link) => { const p = String(nome).split(' ')[0], nm = p.charAt(0) + p.slice(1).toLowerCase(); return `Olá, ${nm}! Este é o link da sua escala de trabalho na Revalle. Pelo link você vê seus dias de trabalho, folgas, férias e feriados. É pessoal, não repasse:\n${link}`; };
 /** Links da escala para vários colaboradores: cria quem não tem e mostra a lista para enviar. */
+function compartilharLinkUnico() {
+  const url = location.origin + location.pathname.replace(/[^/]*$/, '') + '?minha';
+  const txt = `📅 *Sua escala na palma da mão!*\nAcesse: ${url}\n1️⃣ Escolha a sua revenda\n2️⃣ Digite a sua matrícula (está no contracheque)\n3️⃣ Pronto! Veja seus dias de trabalho, folgas e férias.\nSalve o link e consulte sempre que precisar. Dúvidas, fale com seu supervisor. 👊`;
+  abrirModal(`<div class="mdl-h"><div><h2>Link da escala para o time</h2><small>Um link só para todos: o colaborador escolhe a revenda e informa a matrícula</small></div><button type="button" class="x" data-x aria-label="Fechar">×</button></div>
+    <div class="mdl-b"><div class="lnk"><input readonly value="${esc(url)}" style="width:100%"><pre style="white-space:pre-wrap;font-family:inherit;font-size:13px;background:var(--sunk);padding:10px;border-radius:8px;margin:10px 0 0">${esc(txt)}</pre></div></div>
+    <div class="mdl-f"><span style="flex:1"></span><button type="button" class="btn" data-cp>Copiar mensagem</button><a class="btn pr" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">Enviar no WhatsApp</a></div>`);
+  modal.querySelector('[data-cp]').onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('Mensagem copiada.'); } catch (e) { toast('Não foi possível copiar. Selecione o texto e copie.', true); } };
+}
 async function linksLote(lista) {
   if (!lista.length) throw new Error('Nenhum colaborador na lista.');
   if (lista.length > 20 && !confirm(`Gerar/mostrar o link da escala de ${lista.length} colaboradores?`)) return;
