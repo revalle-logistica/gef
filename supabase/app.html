@@ -625,8 +625,9 @@ function validarEscala(esc, ctx) {
     if (c.liquido <= 0) { add('erro', nome + ': o intervalo é maior que a jornada.'); continue; }
     total += c.liquido;
     blocos.push({ dia: i, ini: i * 1440 + c.inicio, fim: i * 1440 + c.inicio + c.bruto });
-    if (c.liquido > 360 && c.intervalo < 60)
-      add('erro', nome + ': jornada acima de 6h exige intervalo de no mínimo 1h (CLT, art. 71).');
+    var intMin = Math.max(0, parseInt(cfg.INTERVALO_MINIMO, 10) || 60);
+    if (c.liquido > 360 && c.intervalo < intMin)
+      add('erro', nome + ': jornada acima de 6h exige intervalo de no mínimo ' + (intMin >= 60 ? minParaHm(intMin).replace(/^0?(\d+):00$/, '$1h') : intMin + ' min') + (intMin < 60 ? ' (acordo coletivo, CLT art. 611-A, III).' : ' (CLT, art. 71).'));
     else if (c.liquido > 240 && c.liquido <= 360 && c.intervalo < 15)
       add('erro', nome + ': jornada entre 4h e 6h exige intervalo de 15 min (CLT, art. 71, §1º).');
     if (c.intervalo > 120) add('alerta', nome + ': intervalo acima de 2h só vale com acordo ou convenção coletiva.');

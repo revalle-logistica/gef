@@ -65,6 +65,7 @@ const CFG_PADRAO = [
   ['DIARIO_MAX_FINAL', '8', 'Horas diárias máximas após a transição'],
   ['DOMINGO_FOLGA', 'S', 'Domingo é folga fixa (S/N)'],
   ['TELE_DIARIO', '7:12', 'Teleatendimento: limite por dia (NR-17, Anexo II; Portaria MTE 2.141/2026: até 7h12 com acordo ou convenção coletiva)'],
+  ['INTERVALO_MINIMO', '60', 'Intervalo mínimo (minutos) para jornada acima de 6h: 60 pela CLT (art. 71) ou menos se houver acordo coletivo (mínimo 30, art. 611-A, III)'],
   ['TELE_PAUSAS', '2', 'Teleatendimento: quantidade de pausas por dia (NR-17, Anexo II)'],
   ['TELE_PAUSA_MIN', '10', 'Teleatendimento: minutos de cada pausa (contam na jornada)'],
   ['TELE_SEMANAL', '36', 'Teleatendimento: horas por semana (Portaria MTE 2.141/2026: até 36h)'],
@@ -2707,8 +2708,9 @@ function validarEscala(esc, ctx) {
     if (c.liquido <= 0) { add('erro', nome + ': o intervalo é maior que a jornada.'); continue; }
     total += c.liquido;
     blocos.push({ dia: i, ini: i * 1440 + c.inicio, fim: i * 1440 + c.inicio + c.bruto });
-    if (c.liquido > 360 && c.intervalo < 60)
-      add('erro', nome + ': jornada acima de 6h exige intervalo de no mínimo 1h (CLT, art. 71).');
+    var intMin = Math.max(0, parseInt(cfg.INTERVALO_MINIMO, 10) || 60);
+    if (c.liquido > 360 && c.intervalo < intMin)
+      add('erro', nome + ': jornada acima de 6h exige intervalo de no mínimo ' + (intMin >= 60 ? minParaHm(intMin).replace(/^0?(\d+):00$/, '$1h') : intMin + ' min') + (intMin < 60 ? ' (acordo coletivo, CLT art. 611-A, III).' : ' (CLT, art. 71).'));
     else if (c.liquido > 240 && c.liquido <= 360 && c.intervalo < 15)
       add('erro', nome + ': jornada entre 4h e 6h exige intervalo de 15 min (CLT, art. 71, §1º).');
     if (c.intervalo > 120) add('alerta', nome + ': intervalo acima de 2h só vale com acordo ou convenção coletiva.');
