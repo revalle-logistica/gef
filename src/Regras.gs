@@ -11,7 +11,7 @@
  *  - CLT art. 67 + Súmula 110 TST: descanso semanal de 24h somado às 11h (35h seguidas).
  *  - CLT art. 71: intervalo de 1h (até 2h) acima de 6h; 15 min entre 4h e 6h.
  *  - CLT art. 73: trabalho entre 22h e 5h é noturno (hora reduzida e adicional — tratado pelo DP).
- *  - NR-17, Anexo II: teleatendimento com até 6h diárias.
+ *  - NR-17, Anexo II (Portaria MTE 2.141/2026): teleatendimento com até 7h12 por dia e 36h por semana, com acordo/convenção coletiva.
  */
 var DIAS_SEMANA = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 var DIAS_CURTO = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -130,8 +130,9 @@ function validarEscala(esc, ctx) {
       add('erro', nome + ': jornada entre 4h e 6h exige intervalo de 15 min (CLT, art. 71, §1º).');
     if (c.intervalo > 120) add('alerta', nome + ': intervalo acima de 2h só vale com acordo ou convenção coletiva.');
     if (tele) {
-      if (c.liquido > (+cfg.TELE_DIARIO || 6) * 60)
-        add('erro', nome + ': teleatendimento tem limite de ' + (cfg.TELE_DIARIO || 6) + 'h por dia (NR-17, Anexo II).');
+      var teleDia = horasCfgMin(cfg.TELE_DIARIO, 432);
+      if (c.liquido > teleDia)
+        add('erro', nome + ': teleatendimento tem limite de ' + minParaHm(teleDia) + ' por dia (NR-17, Anexo II).');
     } else if (c.liquido > P.diario) {
       add('erro', nome + ': ' + minParaHm(c.liquido) + ' passa do máximo diário de ' + minParaHm(P.diario) + (P.entrega ? ' (motorista/ajudante de entrega).' : ' (' + P.fase + ').'));
     }
@@ -143,7 +144,7 @@ function validarEscala(esc, ctx) {
   if (dias[6] && dias[6].tipo === 'T')
     add('info', 'Trabalha no domingo: o descanso precisa cair num domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º). O DP confere o revezamento.');
 
-  var limite = tele ? Math.min(P.semanal, (+cfg.TELE_SEMANAL || 30) * 60) : P.semanal;
+  var limite = tele ? Math.min(P.semanal, horasCfgMin(cfg.TELE_SEMANAL, 2160)) : P.semanal;
   if (total > limite) add('erro', 'Total semanal de ' + minParaHm(total) + ' passa do limite de ' + minParaHm(limite) + (tele ? ' (teleatendimento).' : ' (' + P.fase + ').'));
 
   if (blocos.length >= 2) {
@@ -462,4 +463,13 @@ function escalaPublicadaAte(hoje, cfg) {
   if (String(cfg.TRAVA_ESCALA == null || cfg.TRAVA_ESCALA === '' ? 'S' : cfg.TRAVA_ESCALA).toUpperCase() === 'N') return '';
   var c = cicloEscala(hoje, cfg), n = cicloEscala(isoMaisDias(c.fim, 1), cfg), r = podeEditarEscala(n.ini, hoje, cfg);
   return !r.ok && r.limite && hoje > r.limite ? n.fim : c.fim;
+}
+
+/** Horas de um parâmetro em minutos: aceita "7:12", "7h12", "7,2", "7.2" ou "36". */
+function horasCfgMin(v, padrao) {
+  var t = String(v == null ? '' : v).trim().toLowerCase();
+  var m = t.match(/^(\d{1,2})\s*[:h]\s*(\d{1,2})?$/);
+  if (m) return +m[1] * 60 + (+m[2] || 0);
+  var n = parseFloat(t.replace(',', '.'));
+  return isFinite(n) && n > 0 ? Math.round(n * 60) : padrao;
 }

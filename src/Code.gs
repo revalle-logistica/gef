@@ -61,8 +61,8 @@ const CFG_PADRAO = [
   ['LIMITE_SEMANAL_FINAL', '40', 'Horas semanais máximas após a transição'],
   ['DIARIO_MAX_FINAL', '8', 'Horas diárias máximas após a transição'],
   ['DOMINGO_FOLGA', 'S', 'Domingo é folga fixa (S/N)'],
-  ['TELE_DIARIO', '6', 'Teleatendimento: horas por dia (NR-17, Anexo II)'],
-  ['TELE_SEMANAL', '30', 'Teleatendimento: horas por semana na 5x2'],
+  ['TELE_DIARIO', '7:12', 'Teleatendimento: limite por dia (NR-17, Anexo II; Portaria MTE 2.141/2026: até 7h12 com acordo ou convenção coletiva)'],
+  ['TELE_SEMANAL', '36', 'Teleatendimento: horas por semana (Portaria MTE 2.141/2026: até 36h)'],
   ['BLOQUEAR_ERRO', 'S', 'Não salva escala com erro legal (S/N)'],
   ['PADRAO_ENTRADA', '07:00', 'Horário padrão sugerido: entrada'],
   ['PADRAO_SAIDA', '16:24', 'Horário padrão sugerido: saída'],
@@ -95,7 +95,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */

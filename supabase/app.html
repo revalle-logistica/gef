@@ -595,6 +595,13 @@ function escalaPublicadaAte(hoje, cfg) {
   var c = cicloEscala(hoje, cfg), n = cicloEscala(isoMaisDias(c.fim, 1), cfg), r = podeEditarEscala(n.ini, hoje, cfg);
   return !r.ok && r.limite && hoje > r.limite ? n.fim : c.fim;
 }
+function horasCfgMin(v, padrao) {
+  var t = String(v == null ? '' : v).trim().toLowerCase();
+  var m = t.match(/^(\d{1,2})\s*[:h]\s*(\d{1,2})?$/);
+  if (m) return +m[1] * 60 + (+m[2] || 0);
+  var n = parseFloat(t.replace(',', '.'));
+  return isFinite(n) && n > 0 ? Math.round(n * 60) : padrao;
+}
 function validarEscala(esc, ctx) {
   var cfg = ctx.cfg || {}, tele = !!ctx.tele, msgs = [];
   var add = function (n, t) { msgs.push({ nivel: n, texto: t }); };
@@ -624,8 +631,9 @@ function validarEscala(esc, ctx) {
       add('erro', nome + ': jornada entre 4h e 6h exige intervalo de 15 min (CLT, art. 71, §1º).');
     if (c.intervalo > 120) add('alerta', nome + ': intervalo acima de 2h só vale com acordo ou convenção coletiva.');
     if (tele) {
-      if (c.liquido > (+cfg.TELE_DIARIO || 6) * 60)
-        add('erro', nome + ': teleatendimento tem limite de ' + (cfg.TELE_DIARIO || 6) + 'h por dia (NR-17, Anexo II).');
+      var teleDia = horasCfgMin(cfg.TELE_DIARIO, 432);
+      if (c.liquido > teleDia)
+        add('erro', nome + ': teleatendimento tem limite de ' + minParaHm(teleDia) + ' por dia (NR-17, Anexo II).');
     } else if (c.liquido > P.diario) {
       add('erro', nome + ': ' + minParaHm(c.liquido) + ' passa do máximo diário de ' + minParaHm(P.diario) + (P.entrega ? ' (motorista/ajudante de entrega).' : ' (' + P.fase + ').'));
     }
@@ -637,7 +645,7 @@ function validarEscala(esc, ctx) {
   if (dias[6] && dias[6].tipo === 'T')
     add('info', 'Trabalha no domingo: o descanso precisa cair num domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º). O DP confere o revezamento.');
 
-  var limite = tele ? Math.min(P.semanal, (+cfg.TELE_SEMANAL || 30) * 60) : P.semanal;
+  var limite = tele ? Math.min(P.semanal, horasCfgMin(cfg.TELE_SEMANAL, 2160)) : P.semanal;
   if (total > limite) add('erro', 'Total semanal de ' + minParaHm(total) + ' passa do limite de ' + minParaHm(limite) + (tele ? ' (teleatendimento).' : ' (' + P.fase + ').'));
 
   if (blocos.length >= 2) {
@@ -1356,6 +1364,8 @@ function abrirPedidos(depois) {
     });
   });
 }
+const hTxt = m => Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '');
+const teleDiaTxt = () => hTxt(horasCfgMin(S.cfg.TELE_DIARIO, 432));
 function vigPadrao() { const h = hoje(), i = inicioEscala(S.cfg) || h; return h > i ? h : i; }
 function escalaPadrao() { return { vigencia: vigPadrao(), dias: semanaModelo(5, S.cfg.PADRAO_ENTRADA, S.cfg.PADRAO_SAIDA, S.cfg.PADRAO_INTERVALO) }; }
 function horasDia(d) { const c = calcDia(d); return c ? minParaHm(c.liquido) : '–'; }
@@ -1408,7 +1418,7 @@ function desenhaEditor() {
         <label class="f">Até <span class="hint">(vazio = sem fim)</span><input type="date" id="ed-ate" value="${esc(e.ate || '')}"></label></div>
       <div class="chips pz" id="ed-atech"></div>
       <div class="row2">
-        <label class="sw"><input type="checkbox" id="ed-tele" ${S.ed.tele ? 'checked' : ''}><span><b>Teleatendimento</b><br>Jornada de até ${esc(S.cfg.TELE_DIARIO)}h por dia</span></label></div>
+        <label class="sw"><input type="checkbox" id="ed-tele" ${S.ed.tele ? 'checked' : ''}><span><b>Teleatendimento</b><br>Jornada de até ${teleDiaTxt()} por dia</span></label></div>
       <div class="ed" id="ed-dias"><div class="ed-r hd"><span>Dia</span><span>Situação</span><span>Entrada</span><span>Saída</span><span>Intervalo</span><span style="text-align:right">Horas</span></div>
         ${ORDEM_SEMANA.map(i => linhaEd(i)).join('')}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm" data-copiar>${ic('copy')}Repetir o 1º horário nos outros dias</button>
@@ -1696,7 +1706,7 @@ function modalLote() {
       <div class="chips pz" id="lt-atech"></div>
       <div id="lt-sem"></div><div id="lt-val"></div>
       ${jaTem ? `<div class="msgbox er">${jaTem} já ${jaTem > 1 ? 'têm' : 'tem'} escala: o horário novo vale no período escolhido e o que existir fora dele continua.</div>` : ''}
-      ${tele ? `<div class="msgbox er">${tele} ${tele > 1 ? 'são' : 'é'} de teleatendimento (limite de ${esc(S.cfg.TELE_DIARIO)}h/dia): ${tele > 1 ? 'eles só serão salvos' : 'ele só será salvo'} se o horário couber nesse limite.</div>` : ''}
+      ${tele ? `<div class="msgbox er">${tele} ${tele > 1 ? 'são' : 'é'} de teleatendimento (limite de ${teleDiaTxt()}/dia): ${tele > 1 ? 'eles só serão salvos' : 'ele só será salvo'} se o horário couber nesse limite.</div>` : ''}
     </div>
     <div class="mdl-f"><button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn pr" data-aplicar>Aplicar em ${a.lista.length}</button></div>`);
   const box = modal.querySelector('.mdl');
@@ -2921,7 +2931,7 @@ function vRegras(m) {
     ['Intervalo', '1h a 2h', 'Acima de 6h de trabalho; 15 min entre 4h e 6h (CLT, art. 71).'],
     ['Entre jornadas', '11h', 'Descanso mínimo entre o fim de um dia e o início do outro (CLT, art. 66).'],
     ['Descanso semanal', '35h', '24h de folga + 11h, seguidas, ao menos uma vez na semana.'],
-    ['Teleatendimento', `${c.TELE_DIARIO}h/dia`, `Até ${c.TELE_SEMANAL}h na semana, com as pausas da NR-17 (Anexo II).`]
+    ['Teleatendimento', `${teleDiaTxt()}/dia`, `Até ${hTxt(horasCfgMin(c.TELE_SEMANAL, 2160))} na semana (Portaria MTE 2.141/2026, com acordo ou convenção coletiva), com as pausas da NR-17 (Anexo II).`]
   ];
   m.innerHTML = `<section class="hero"><h2>Regras que o sistema confere</h2>
       <p>Base: Emenda Constitucional nº 141/2026 (fim da 6x1), em vigor a partir de ${dataBr(c.DATA_INICIO_5X2)}, e a CLT. Escalas com erro ficam em vermelho${SN(c.BLOQUEAR_ERRO) ? ' e não podem ser salvas' : ''}. Regimes diferentes previstos em acordo ou convenção coletiva devem ser confirmados com o DP.</p></section>

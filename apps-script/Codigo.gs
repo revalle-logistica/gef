@@ -64,8 +64,8 @@ const CFG_PADRAO = [
   ['LIMITE_SEMANAL_FINAL', '40', 'Horas semanais máximas após a transição'],
   ['DIARIO_MAX_FINAL', '8', 'Horas diárias máximas após a transição'],
   ['DOMINGO_FOLGA', 'S', 'Domingo é folga fixa (S/N)'],
-  ['TELE_DIARIO', '6', 'Teleatendimento: horas por dia (NR-17, Anexo II)'],
-  ['TELE_SEMANAL', '30', 'Teleatendimento: horas por semana na 5x2'],
+  ['TELE_DIARIO', '7:12', 'Teleatendimento: limite por dia (NR-17, Anexo II; Portaria MTE 2.141/2026: até 7h12 com acordo ou convenção coletiva)'],
+  ['TELE_SEMANAL', '36', 'Teleatendimento: horas por semana (Portaria MTE 2.141/2026: até 36h)'],
   ['BLOQUEAR_ERRO', 'S', 'Não salva escala com erro legal (S/N)'],
   ['PADRAO_ENTRADA', '07:00', 'Horário padrão sugerido: entrada'],
   ['PADRAO_SAIDA', '16:24', 'Horário padrão sugerido: saída'],
@@ -98,7 +98,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -2584,7 +2584,7 @@ function migrarParaSupabase() {
  *  - CLT art. 67 + Súmula 110 TST: descanso semanal de 24h somado às 11h (35h seguidas).
  *  - CLT art. 71: intervalo de 1h (até 2h) acima de 6h; 15 min entre 4h e 6h.
  *  - CLT art. 73: trabalho entre 22h e 5h é noturno (hora reduzida e adicional — tratado pelo DP).
- *  - NR-17, Anexo II: teleatendimento com até 6h diárias.
+ *  - NR-17, Anexo II (Portaria MTE 2.141/2026): teleatendimento com até 7h12 por dia e 36h por semana, com acordo/convenção coletiva.
  */
 var DIAS_SEMANA = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 var DIAS_CURTO = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -2703,8 +2703,9 @@ function validarEscala(esc, ctx) {
       add('erro', nome + ': jornada entre 4h e 6h exige intervalo de 15 min (CLT, art. 71, §1º).');
     if (c.intervalo > 120) add('alerta', nome + ': intervalo acima de 2h só vale com acordo ou convenção coletiva.');
     if (tele) {
-      if (c.liquido > (+cfg.TELE_DIARIO || 6) * 60)
-        add('erro', nome + ': teleatendimento tem limite de ' + (cfg.TELE_DIARIO || 6) + 'h por dia (NR-17, Anexo II).');
+      var teleDia = horasCfgMin(cfg.TELE_DIARIO, 432);
+      if (c.liquido > teleDia)
+        add('erro', nome + ': teleatendimento tem limite de ' + minParaHm(teleDia) + ' por dia (NR-17, Anexo II).');
     } else if (c.liquido > P.diario) {
       add('erro', nome + ': ' + minParaHm(c.liquido) + ' passa do máximo diário de ' + minParaHm(P.diario) + (P.entrega ? ' (motorista/ajudante de entrega).' : ' (' + P.fase + ').'));
     }
@@ -2716,7 +2717,7 @@ function validarEscala(esc, ctx) {
   if (dias[6] && dias[6].tipo === 'T')
     add('info', 'Trabalha no domingo: o descanso precisa cair num domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º). O DP confere o revezamento.');
 
-  var limite = tele ? Math.min(P.semanal, (+cfg.TELE_SEMANAL || 30) * 60) : P.semanal;
+  var limite = tele ? Math.min(P.semanal, horasCfgMin(cfg.TELE_SEMANAL, 2160)) : P.semanal;
   if (total > limite) add('erro', 'Total semanal de ' + minParaHm(total) + ' passa do limite de ' + minParaHm(limite) + (tele ? ' (teleatendimento).' : ' (' + P.fase + ').'));
 
   if (blocos.length >= 2) {
@@ -3035,4 +3036,13 @@ function escalaPublicadaAte(hoje, cfg) {
   if (String(cfg.TRAVA_ESCALA == null || cfg.TRAVA_ESCALA === '' ? 'S' : cfg.TRAVA_ESCALA).toUpperCase() === 'N') return '';
   var c = cicloEscala(hoje, cfg), n = cicloEscala(isoMaisDias(c.fim, 1), cfg), r = podeEditarEscala(n.ini, hoje, cfg);
   return !r.ok && r.limite && hoje > r.limite ? n.fim : c.fim;
+}
+
+/** Horas de um parâmetro em minutos: aceita "7:12", "7h12", "7,2", "7.2" ou "36". */
+function horasCfgMin(v, padrao) {
+  var t = String(v == null ? '' : v).trim().toLowerCase();
+  var m = t.match(/^(\d{1,2})\s*[:h]\s*(\d{1,2})?$/);
+  if (m) return +m[1] * 60 + (+m[2] || 0);
+  var n = parseFloat(t.replace(',', '.'));
+  return isFinite(n) && n > 0 ? Math.round(n * 60) : padrao;
 }
