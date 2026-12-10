@@ -70,7 +70,9 @@ test('turno noturno atravessando a meia-noite calcula certo e avisa', () => {
 });
 
 test('teleatendimento: 6h/dia OK, 8h dá erro', () => {
-  assert.strictEqual(v(semanaModelo(5, '08:00', '14:15', 15), { tele: true }).status, 'OK');
+  assert.strictEqual(v(semanaModelo(5, '08:00', '14:15', 15), { tele: true }).status, 'ALERTA'); // sem os horários das pausas
+  const comPausas = semanaModelo(5, '08:00', '14:15', 15).map(d => d.tipo === 'T' ? Object.assign({}, d, { intIni: '11:00', p1: '09:30', p2: '13:00' }) : d);
+  assert.strictEqual(v(comPausas, { tele: true }).status, 'OK');
   assert.match(erros(v(semanaModelo(5, '08:00', '17:00', 60), { tele: true })), /teleatendimento/);
 });
 

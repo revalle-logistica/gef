@@ -62,6 +62,8 @@ const CFG_PADRAO = [
   ['DIARIO_MAX_FINAL', '8', 'Horas diárias máximas após a transição'],
   ['DOMINGO_FOLGA', 'S', 'Domingo é folga fixa (S/N)'],
   ['TELE_DIARIO', '7:12', 'Teleatendimento: limite por dia (NR-17, Anexo II; Portaria MTE 2.141/2026: até 7h12 com acordo ou convenção coletiva)'],
+  ['TELE_PAUSAS', '2', 'Teleatendimento: quantidade de pausas por dia (NR-17, Anexo II)'],
+  ['TELE_PAUSA_MIN', '10', 'Teleatendimento: minutos de cada pausa (contam na jornada)'],
   ['TELE_SEMANAL', '36', 'Teleatendimento: horas por semana (Portaria MTE 2.141/2026: até 36h)'],
   ['BLOQUEAR_ERRO', 'S', 'Não salva escala com erro legal (S/N)'],
   ['PADRAO_ENTRADA', '07:00', 'Horário padrão sugerido: entrada'],

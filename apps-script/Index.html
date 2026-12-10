@@ -104,7 +104,7 @@ main{max-width:1280px;margin:0 auto;padding:18px;display:grid;gap:16px}
 .ed{display:grid;gap:6px}
 .ed-r{display:grid;grid-template-columns:92px 110px 1fr 1fr 96px 62px;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:var(--sunk)}
 .ed-r.f{background:var(--als)}.ed-r.hd{background:transparent;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);font-weight:700;padding:0 8px}
-.ed-r b{font-family:var(--fd)}
+.ed-r b{font-family:var(--fd)}.ed-pz{grid-column:1/-1;font-size:12px;color:var(--mut);display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 0 2px 100px}.ed-pz input{width:auto;padding:4px 6px}@media(max-width:640px){.ed-pz{padding-left:0}}
 .tgl{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--ln);border-radius:8px;overflow:hidden;background:var(--sf)}
 .tgl button{border:0;background:transparent;padding:6px 0;font-size:12px;font-weight:700;cursor:pointer;color:var(--mut)}
 .tgl button.on.t{background:var(--ac);color:#fff}.tgl button.on.f{background:#e8a317;color:#2a1800}
@@ -1048,7 +1048,8 @@ function linhaEd(i) {
     ${T ? `<input type="time" data-k="ent" value="${esc(d.ent || '')}" aria-label="Entrada">
       <input type="time" data-k="sai" value="${esc(d.sai || '')}" aria-label="Saída">
       ${campoInt('data-k="int"', d.int)}
-      <span class="hh" data-hh>${horasDia(d)}</span>` : '<span class="fz">FOLGA</span><span class="hh"></span>'}</div>`;
+      <span class="hh" data-hh>${horasDia(d)}</span>
+      ${S.ed.tele ? `<div class="ed-pz">Intervalo às <input type="time" data-k="intIni" value="${esc(d.intIni || '')}" aria-label="Início do intervalo"> <span class="hint">(${+d.int || 0} min, não conta na jornada)</span> · Pausas de ${+S.cfg.TELE_PAUSA_MIN || 10} min <span class="hint">(contam na jornada)</span> às <input type="time" data-k="p1" value="${esc(d.p1 || '')}" aria-label="1ª pausa"> e <input type="time" data-k="p2" value="${esc(d.p2 || '')}" aria-label="2ª pausa"></div>` : ''}` : '<span class="fz">FOLGA</span><span class="hh"></span>'}</div>`;
 }
 function desenhaEditor() {
   const { c, e } = S.ed;
@@ -1073,12 +1074,12 @@ function desenhaEditor() {
       ${ehAnalista() ? `${propsPend(c).filter(p => p.tipo === 'escala').length ? '<p class="msgbox">Você já tem uma proposta de escala aguardando o supervisor para esta pessoa. Enviar outra substitui a anterior.</p>' : ''}
         <label class="f">Comentário para o supervisor <span class="hint">(opcional)</span><textarea id="ed-obs" rows="2" maxlength="500" placeholder="Ex.: troca da folga para cobrir a rota de Irará"></textarea></label>` : ''}
     </div>
-    <div class="mdl-f"><button type="button" class="btn" data-xl>${ic('xls')}Excel</button><button type="button" class="btn" data-pdf>${ic('pdf')}PDF semana</button><button type="button" class="btn" data-pdfmes>${ic('pdf')}PDF mês</button><button type="button" class="btn" data-lnk>📲 Link p/ colaborador</button>
+    <div class="mdl-f"><button type="button" class="btn" data-xl>${ic('xls')}Excel</button><button type="button" class="btn" data-pdf>${ic('pdf')}PDF semana</button><button type="button" class="btn" data-pdfmes>${ic('pdf')}PDF mês</button>
       <span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button>${ehAnalista() ? '<button type="button" class="btn pr" data-propor>Enviar proposta ao supervisor</button>' : soLer() ? `${pedeVisto(c) ? '<button type="button" class="btn pr" data-visto>✓ Marcar como visto</button>' : ''}<span class="hint">Perfil DP: só consulta.</span>` : `<button type="button" class="btn" data-salvar>Salvar escala</button><button type="button" class="btn pr" data-salvar="lib" title="Salva e já envia ao DP">Salvar e liberar ao DP</button>`}</div>`);
   const box = modal.querySelector('.mdl');
   box.querySelector('#ed-vig').onchange = ev => { S.ed.e.vigencia = ev.target.value; S.ed.sujo = true; redesenhaDias(); };
   box.querySelector('#ed-ate').onchange = ev => { S.ed.e.ate = ev.target.value; S.ed.sujo = true; redesenhaDias(); };
-  box.querySelector('#ed-tele').onchange = ev => { S.ed.tele = ev.target.checked; S.ed.sujo = true; atualizaVal(); };
+  box.querySelector('#ed-tele').onchange = ev => { S.ed.tele = ev.target.checked; S.ed.sujo = true; redesenhaDias(); };
   box.addEventListener('input', ev => {
     const k = ev.target.dataset.k; if (!k) return;
     const r = ev.target.closest('[data-i]'), i = +r.dataset.i;
@@ -1109,12 +1110,12 @@ function desenhaEditor() {
     }
     if (b.dataset.tp) {
       const i = +b.closest('[data-i]').dataset.i;
-      if (b.dataset.tp === 'T') { const ref = D.find(x => x.tipo === 'T') || { ent: S.cfg.PADRAO_ENTRADA, sai: S.cfg.PADRAO_SAIDA, int: +S.cfg.PADRAO_INTERVALO }; D[i] = { tipo: 'T', ent: ref.ent, sai: ref.sai, int: +ref.int }; }
+      if (b.dataset.tp === 'T') { const ref = D.find(x => x.tipo === 'T') || { ent: S.cfg.PADRAO_ENTRADA, sai: S.cfg.PADRAO_SAIDA, int: +S.cfg.PADRAO_INTERVALO }; D[i] = Object.assign({ tipo: 'T', ent: ref.ent, sai: ref.sai, int: +ref.int }, ref.intIni ? { intIni: ref.intIni } : {}, ref.p1 ? { p1: ref.p1 } : {}, ref.p2 ? { p2: ref.p2 } : {}); }
       else D[i] = { tipo: 'F' };
       S.ed.sujo = true; redesenhaDias();
     } else if (b.hasAttribute('data-copiar')) {
       const ref = D.find(x => x.tipo === 'T'); if (!ref) return toast('Marque ao menos um dia de trabalho.', true);
-      D.forEach((x, i) => { if (x.tipo === 'T') D[i] = { tipo: 'T', ent: ref.ent, sai: ref.sai, int: +ref.int }; }); S.ed.sujo = true; redesenhaDias();
+      D.forEach((x, i) => { if (x.tipo === 'T') D[i] = Object.assign({ tipo: 'T', ent: ref.ent, sai: ref.sai, int: +ref.int }, ref.intIni ? { intIni: ref.intIni } : {}, ref.p1 ? { p1: ref.p1 } : {}, ref.p2 ? { p2: ref.p2 } : {}); }); S.ed.sujo = true; redesenhaDias();
     } else if (b.hasAttribute('data-padrao')) {
       D.forEach((x, i) => { if (x.tipo === 'T') D[i] = { tipo: 'T', ent: S.cfg.PADRAO_ENTRADA, sai: S.cfg.PADRAO_SAIDA, int: +S.cfg.PADRAO_INTERVALO }; }); S.ed.sujo = true; redesenhaDias();
     } else if (b.hasAttribute('data-salvar')) { if (modal.querySelector('input.int.bad')) return toast('Confira o intervalo em vermelho (use horas:minutos, ex.: 1:12).', true); salvarEditor(b, b.dataset.salvar === 'lib'); }
@@ -2682,7 +2683,7 @@ async function telaMinha(tk, porMatricula) {
   const fh = m => { const h = Math.floor(m / 60), r = m % 60; return h + 'h' + (r ? String(r).padStart(2, '0') : ''); };
   const linha = (data, dd) => {
     const ds = DIAS_SEMANA[diaSemanaIso(data)], cls = dd.tipo === 'T' ? 't' : dd.tipo === 'FER' ? 'v' : dd.tipo === 'F' ? 'f' : 'n';
-    const txt = dd.tipo === 'A' ? '<b>Aguardando nova escala</b><small>Será liberada pelo supervisor</small>' : dd.tipo === 'T' ? `<b>${esc(dd.ent)} às ${esc(dd.sai)}</b><small>Trabalho${dd.int ? ' · intervalo de ' + fh(dd.int) : ''}</small>` : dd.tipo === 'FER' ? '<b>Férias</b>' : dd.tipo === 'F' ? `<b>Folga</b>${diaSemanaIso(data) === 6 ? '<small>Descanso semanal</small>' : ''}` : dd.antes ? `<b>—</b><small>Antes do início da escala (${dataBr(dd.antes)})</small>` : '<b>—</b><small>Escala ainda não definida</small>';
+    const txt = dd.tipo === 'A' ? '<b>Aguardando nova escala</b><small>Será liberada pelo supervisor</small>' : dd.tipo === 'T' ? `<b>${esc(dd.ent)} às ${esc(dd.sai)}</b><small>Trabalho${dd.int ? ' · intervalo de ' + fh(dd.int) + (dd.intIni ? ' às ' + esc(dd.intIni) : '') : ''}${dd.p1 || dd.p2 ? ' · pausas às ' + [dd.p1, dd.p2].filter(Boolean).map(esc).join(' e ') : ''}</small>` : dd.tipo === 'FER' ? '<b>Férias</b>' : dd.tipo === 'F' ? `<b>Folga</b>${diaSemanaIso(data) === 6 ? '<small>Descanso semanal</small>' : ''}` : dd.antes ? `<b>—</b><small>Antes do início da escala (${dataBr(dd.antes)})</small>` : '<b>—</b><small>Escala ainda não definida</small>';
     return `<div class="mn-d ${cls}${data === hj ? ' hj' : ''}"><div class="mn-dt"><b>${data.slice(8)}</b><small>${ds.slice(0, 3)}</small></div><div class="mn-tx">${txt}${dd.feriado ? `<span class="tg">🎉 ${esc(dd.feriado)}</span>` : ''}${dd.ajuste ? '<span class="tg">alterado</span>' : ''}</div>${data === hj ? '<em>hoje</em>' : ''}</div>`;
   };
   // dias seguidos de férias viram um bloco só, com o retorno

@@ -129,7 +129,18 @@ function validarEscala(esc, ctx) {
     else if (c.liquido > 240 && c.liquido <= 360 && c.intervalo < 15)
       add('erro', nome + ': jornada entre 4h e 6h exige intervalo de 15 min (CLT, art. 71, §1º).');
     if (c.intervalo > 120) add('alerta', nome + ': intervalo acima de 2h só vale com acordo ou convenção coletiva.');
+    var it = c.intervalo, iniInt = hmParaMin(d.intIni) == null ? null : (hmParaMin(d.intIni) - c.inicio + 1440) % 1440;
+    if (iniInt != null && it && (iniInt < 1 || iniInt + it >= c.bruto)) add('erro', nome + ': o intervalo das ' + d.intIni + ' está fora do horário de trabalho.');
     if (tele) {
+      var pz = Math.max(1, parseInt(cfg.TELE_PAUSA_MIN, 10) || 10), np = Math.max(0, parseInt(cfg.TELE_PAUSAS, 10) || 2);
+      var ps = [d.p1, d.p2].filter(function (x) { return hmParaMin(x) != null; });
+      if (ps.length < np) add('alerta', nome + ': informe o horário das ' + np + ' pausas de ' + pz + ' min do teleatendimento (contam na jornada, NR-17, Anexo II).');
+      ps.forEach(function (x, k) {
+        var o = (hmParaMin(x) - c.inicio + 1440) % 1440;
+        if (o < 1 || o + pz > c.bruto) add('erro', nome + ': a pausa das ' + x + ' está fora do horário de trabalho.');
+        else if (iniInt != null && it && o < iniInt + it && o + pz > iniInt) add('erro', nome + ': a pausa das ' + x + ' cai dentro do intervalo.');
+        else if (k && ps[0] && Math.abs(o - ((hmParaMin(ps[0]) - c.inicio + 1440) % 1440)) < pz) add('erro', nome + ': as duas pausas estão no mesmo horário.');
+      });
       var teleDia = horasCfgMin(cfg.TELE_DIARIO, 432);
       if (c.liquido > teleDia)
         add('erro', nome + ': teleatendimento tem limite de ' + minParaHm(teleDia) + ' por dia (NR-17, Anexo II).');
@@ -387,7 +398,7 @@ function diaEfetivo(esc, data, ferias, feriados, ajustes) {
     return o;
   }
   o.tipo = base.tipo === 'T' ? 'T' : 'F';
-  if (o.tipo === 'T') { o.ent = base.ent; o.sai = base.sai; o.int = +base.int || 0; }
+  if (o.tipo === 'T') { o.ent = base.ent; o.sai = base.sai; o.int = +base.int || 0; if (base.intIni) o.intIni = base.intIni; if (base.p1) o.p1 = base.p1; if (base.p2) o.p2 = base.p2; }
   return o;
 }
 function semanaEfetiva(esc, segunda, ferias, feriados, ajustes) {

@@ -12,9 +12,17 @@ function limpaDias_(dias) {
   if (!Array.isArray(dias) || dias.length !== 7) throw new Error('Escala inválida.');
   return dias.map(function (d) {
     return d && d.tipo === 'T'
-      ? { tipo: 'T', ent: String(d.ent || ''), sai: String(d.sai || ''), int: Math.max(0, parseInt(d.int, 10) || 0) }
+      ? limpaPausas_({ tipo: 'T', ent: String(d.ent || ''), sai: String(d.sai || ''), int: Math.max(0, parseInt(d.int, 10) || 0) }, d)
       : { tipo: 'F' };
   });
+}
+/** Horário do intervalo e das pausas (teleatendimento), quando informados. */
+function limpaPausas_(o, d) {
+  const hm = function (v) { v = String(v || '').trim(); return /^\d{2}:\d{2}$/.test(v) ? v : ''; };
+  if (hm(d.intIni)) o.intIni = hm(d.intIni);
+  if (hm(d.p1)) o.p1 = hm(d.p1);
+  if (hm(d.p2)) o.p2 = hm(d.p2);
+  return o;
 }
 function vigenciaOk_(v) {
   v = String(v || '');
