@@ -107,7 +107,7 @@ function setup() { Logger.log('Base de dados: ' + ss_().getUrl()); }
 /* ---------------- roteador ---------------- */
 // rotas montadas na chamada (as funções ficam em outros arquivos .gs)
 function rotas_() {
-  return { PUBLICAS: { registrar: registrar_, login: login_, minhaEscala: minhaEscala_, centralFeed: centralFeed_, alertaPrazo: alertasDiarios_, ajusteInicio: ajusteInicioEscala_, diagProntidao: diagProntidao_, ajusteFeriasManuais: ajusteFeriasManuais_, abrirAnoFerias: feriasAbrirAnoAuto_ }, PRIVADAS: {
+  return { PUBLICAS: { registrar: registrar_, login: login_, minhaEscala: minhaEscala_, revendasEscala: revendasEscala_, centralFeed: centralFeed_, alertaPrazo: alertasDiarios_, ajusteInicio: ajusteInicioEscala_, diagProntidao: diagProntidao_, ajusteFeriasManuais: ajusteFeriasManuais_, abrirAnoFerias: feriasAbrirAnoAuto_ }, PRIVADAS: {
   gerarLink: { f: gerarLink_ },
   gerarLinksLote: { f: gerarLinksLote_ },
   carregar: { f: carregar_ },
@@ -1090,13 +1090,42 @@ function gerarLinksLote_(u, d) {
 }
 /** Público: a escala de um colaborador a partir do link (sem login, só leitura). */
 function minhaEscala_(d) {
-  const tk = String(d.token || '');
-  if (!/^[0-9a-f]{64}$/.test(tk)) throw new Error('Link inválido.');
-  const l = ler_('Links').filter(function (x) { return x.token === tk; })[0];
-  if (!l || l.ativo !== 'S') throw new Error('Este link não está mais ativo. Peça um novo ao seu supervisor.');
-  const c = ler_('Colaboradores').filter(function (x) { return x.matricula === l.matricula; })[0];
-  if (!c || c.ativo === 'N') throw new Error('Este link não está mais ativo. Peça um novo ao seu supervisor.');
-  try { l.acessos = String((+l.acessos || 0) + 1); l.ultimoAcesso = agora_(); gravarLinha_('Links', l); } catch (e) { /* contador é só informativo */ }
+  let c;
+  if (d.token) {
+    const tk = String(d.token || '');
+    if (!/^[0-9a-f]{64}$/.test(tk)) throw new Error('Link inválido.');
+    const l = ler_('Links').filter(function (x) { return x.token === tk; })[0];
+    if (!l || l.ativo !== 'S') throw new Error('Este link não está mais ativo. Peça um novo ao seu supervisor.');
+    c = ler_('Colaboradores').filter(function (x) { return x.matricula === l.matricula; })[0];
+    if (!c || c.ativo === 'N') throw new Error('Este link não está mais ativo. Peça um novo ao seu supervisor.');
+    try { l.acessos = String((+l.acessos || 0) + 1); l.ultimoAcesso = agora_(); gravarLinha_('Links', l); } catch (e) { /* contador é só informativo */ }
+  } else {
+    c = colabPorMatricula_(d.revenda, d.matricula);
+  }
+  return dadosMinha_(c);
+}
+/** Link único: revenda + matrícula (só o número, ex.: 131, ou a matrícula completa). */
+function colabPorMatricula_(rev, mat) {
+  rev = String(rev || '').trim(); mat = String(mat || '').trim().toUpperCase();
+  if (!rev) throw new Error('Escolha a sua revenda.');
+  if (!mat) throw new Error('Informe a sua matrícula.');
+  const num = mat.replace(/\D/g, '').replace(/^0+/, '');
+  const L = ler_('Colaboradores').filter(function (x) {
+    if (x.ativo === 'N' || x.revenda !== rev) return false;
+    if (String(x.matricula).toUpperCase() === mat) return true;
+    const n = String(x.matricula).split('-').pop().replace(/^0+/, '');
+    return !!num && n === num;
+  });
+  if (!L.length) throw new Error('Não encontramos essa matrícula em ' + rev + '. Confira o número no seu contracheque ou fale com o seu supervisor.');
+  if (L.length > 1) throw new Error('Há mais de um colaborador com esse número em ' + rev + '. Fale com o seu supervisor.');
+  return L[0];
+}
+function revendasEscala_() {
+  const o = {};
+  ler_('Colaboradores').forEach(function (x) { if (x.ativo !== 'N' && x.revenda) o[x.revenda] = 1; });
+  return { revendas: Object.keys(o).sort(), empresa: cfg_().EMPRESA };
+}
+function dadosMinha_(c) {
   const e = escalaObj_(ler_('Escalas').filter(function (x) { return x.matricula === c.matricula; }), Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'));
   const desde = Utilities.formatDate(new Date(Date.now() - 70 * 864e5), TZ, 'yyyy-MM-dd');
   return {

@@ -2182,11 +2182,36 @@ function modalSenha() {
 }
 
 /* ================= minha escala (link do colaborador, só leitura) ================= */
-async function telaMinha(tk) {
+/* ---- link único: revenda + matrícula ---- */
+async function telaConsulta(erro, ant) {
+  let salvo = null; try { salvo = JSON.parse(localStorage.getItem('gef_minha') || 'null'); } catch (e) { salvo = null; }
+  if (erro && ant) salvo = ant;
+  if (salvo && !erro) return telaMinha({ revenda: salvo.revenda, matricula: salvo.matricula }, true);
+  root.innerHTML = '<div class="mn"><div class="mn-c" style="text-align:center;padding:40px 16px"><span class="spin"></span></div></div>';
+  let R = { revendas: [] };
+  try { R = await call('revendasEscala', {}); } catch (e) { /* segue com a lista vazia */ }
+  root.innerHTML = `<div class="mn"><header class="mn-h"><span class="logo">R</span><div><small>${esc(R.empresa || 'Revalle')}</small><b>Minha escala</b><small>Consulte seus dias de trabalho e folga</small></div></header>
+    <div class="mn-c"><form id="fc" class="card" style="padding:18px;display:grid;gap:14px">
+      ${erro ? `<div class="msgbox er">${esc(erro)}</div>` : ''}
+      <label class="f"><span>Sua revenda</span><select name="rev" required><option value="">Escolha…</option>${R.revendas.map(r => `<option${salvo && salvo.revenda === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <label class="f"><span>Sua matrícula</span><input name="mat" inputmode="numeric" autocomplete="off" placeholder="Ex.: 131" value="${salvo ? esc(salvo.matricula) : ''}" required></label>
+      <button class="btn pr" type="submit" style="padding:14px;font-size:16px">Ver minha escala</button>
+      <p class="hint" style="margin:0;text-align:center">A matrícula está no seu contracheque. Dúvidas? Fale com seu supervisor.</p>
+    </form></div></div>`;
+  root.querySelector('#fc').onsubmit = ev => {
+    ev.preventDefault(); const f = ev.target;
+    const p = { revenda: f.rev.value, matricula: f.mat.value.trim() };
+    try { localStorage.setItem('gef_minha', JSON.stringify(p)); } catch (e) { /* sem armazenamento */ }
+    telaMinha(p, true);
+  };
+}
+async function telaMinha(tk, porMatricula) {
   root.innerHTML = '<div class="mn"><div class="mn-c" style="text-align:center;padding:40px 16px"><span class="spin"></span><p class="hint">Carregando sua escala…</p></div></div>';
   let D;
-  try { D = await call('minhaEscala', { token: tk }); }
-  catch (e) { root.innerHTML = `<div class="mn"><div class="mn-c" style="text-align:center;padding:40px 18px"><span class="logo">R</span><h2 style="margin:14px 0 6px">Escala indisponível</h2><p class="hint">${esc(e.message)}</p></div></div>`; return; }
+  try { D = await call('minhaEscala', porMatricula ? tk : { token: tk }); }
+  catch (e) {
+    if (porMatricula) { try { localStorage.removeItem('gef_minha'); } catch (x) { /* nada */ } return telaConsulta(e.message, tk); }
+    root.innerHTML = `<div class="mn"><div class="mn-c" style="text-align:center;padding:40px 18px"><span class="logo">R</span><h2 style="margin:14px 0 6px">Escala indisponível</h2><p class="hint">${esc(e.message)}</p></div></div>`; return; }
   const hj = hoje(); let ym = hj.slice(0, 7);
   const limE = D.publicadaAte || '';
   // depois do último ciclo publicado: só férias (e feriado) aparecem; o resto aguarda a nova escala
@@ -2235,7 +2260,7 @@ async function telaMinha(tk) {
     const dias = diasDoMes(ym), DD = dias.map(d => [d, dEf(D.escala, d, D.ferias, D.feriados, aj)]);
     const n = k => DD.filter(x => x[1].tipo === k).length, hoj = dEf(D.escala, hj, D.ferias, D.feriados, aj);
     const pv = ym > hj.slice(0, 7) ? isoMaisDias(ym + '-01', -1).slice(0, 7) : '', nx = isoMaisDias(dias[dias.length - 1], 1).slice(0, 7), podeNx = nx <= isoMaisDias(hj, 120).slice(0, 7);
-    root.innerHTML = `<div class="mn"><header class="mn-h"><span class="logo">R</span><div><small>Minha escala · ${esc(D.empresa || 'Revalle')}</small><b>${esc(D.nome)}</b><small>${esc(D.funcao)} · ${esc(D.revenda)}</small></div></header>
+    root.innerHTML = `<div class="mn"><header class="mn-h"><span class="logo">R</span><div><small>Minha escala · ${esc(D.empresa || 'Revalle')}</small><b>${esc(D.nome)}</b><small>${esc(D.funcao)} · ${esc(D.revenda)}</small></div>${porMatricula ? '<button type="button" class="btn sm" data-sair style="margin-left:auto">Trocar</button>' : ''}</header>
       <div class="mn-c"><div class="mn-hoje ${hoj.tipo === 'T' ? 't' : hoj.tipo === 'FER' ? 'v' : hoj.tipo === 'F' ? 'f' : 'n'}"><small>Hoje, ${dataBr(hj).slice(0, 5)}</small><b>${hoj.tipo === 'T' ? esc(hoj.ent) + ' às ' + esc(hoj.sai) : hoj.tipo === 'FER' ? 'Férias' : hoj.tipo === 'F' ? 'Folga' : hoj.antes ? 'Escala começa em ' + dataBr(hoj.antes).slice(0, 5) : 'Sem escala definida'}</b>${hoj.feriado ? `<small>Feriado: ${esc(hoj.feriado)}</small>` : ''}</div>
         <div class="mn-nav"><button type="button" class="btn sm" data-m="${pv}" ${pv ? '' : 'disabled'} aria-label="Mês anterior">‹</button><b>${nomeMes(ym)}</b><button type="button" class="btn sm" data-m="${nx}" ${podeNx ? '' : 'disabled'} aria-label="Próximo mês">›</button></div>
         <div class="mn-res"><span><b>${n('T')}</b> ${n('T') === 1 ? 'dia' : 'dias'} de trabalho</span><span><b>${n('F')}</b> ${n('F') === 1 ? 'folga' : 'folgas'}</span>${n('FER') ? `<span><b>${n('FER')}</b> ${n('FER') === 1 ? 'dia' : 'dias'} de férias</span>` : ''}</div>
@@ -2244,6 +2269,7 @@ async function telaMinha(tk) {
         ${modo === 'cal' ? calendario(dias, DD) : `<div class="mn-l">${linhas(DD.filter(x => ym !== hj.slice(0, 7) || x[0] >= isoMaisDias(hj, -3)))}</div>`}
         <p class="hint" style="text-align:center;margin:14px 0 4px">A escala pode mudar. Abra este link sempre que precisar conferir.<br>Dúvidas? Fale com seu supervisor.</p></div></div>`;
     root.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { if (b.dataset.m) { ym = b.dataset.m; desenha(); window.scrollTo(0, 0); } }; });
+    const sai = root.querySelector('[data-sair]'); if (sai) sai.onclick = () => { try { localStorage.removeItem('gef_minha'); } catch (e) { /* nada */ } telaConsulta(); };
     root.querySelectorAll('[data-mv]').forEach(b => { b.onclick = () => { modo = b.dataset.mv; try { localStorage.setItem('gef_minha_modo', modo); } catch (e) { /* sem armazenamento */ } desenha(); }; });
     root.querySelectorAll('[data-md]').forEach(b => { b.onclick = () => { sel = b.dataset.md; desenha(); }; });
   };
@@ -2254,6 +2280,7 @@ async function telaMinha(tk) {
 (async function iniciar() {
   const lk = new URLSearchParams(location.search).get('e');
   if (lk) { document.title = 'Minha escala · Revalle'; return telaMinha(lk); }
+  if (new URLSearchParams(location.search).has('minha')) { document.title = 'Minha escala · Revalle'; return telaConsulta(); }
   document.title = 'GEF - Gestão de Férias e Escala';
   const t = ls.get('tk');
   if (t) { S.token = t; try { await carregar(); return; } catch (e) { S.token = null; ls.set('tk', null); } }
