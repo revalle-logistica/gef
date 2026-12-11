@@ -105,7 +105,7 @@ main{max-width:1280px;margin:0 auto;padding:18px;display:grid;gap:16px}
 .ed{display:grid;gap:6px}
 .ed-r{display:grid;grid-template-columns:92px 110px 1fr 1fr 96px 62px;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:var(--sunk)}
 .ed-r.f{background:var(--als)}.ed-r.hd{background:transparent;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);font-weight:700;padding:0 8px}
-.ed-r b{font-family:var(--fd)}.ed-pz{grid-column:1/-1;font-size:12px;color:var(--mut);display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 0 2px 100px}.ed-pz input{width:auto;padding:4px 6px}@media(max-width:640px){.ed-pz{padding-left:0}}
+.ed-r b{font-family:var(--fd)}.ed-pz{grid-column:1/-1;font-size:12px;color:var(--mut);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 0 2px 100px}.pzb{display:inline-flex;align-items:center;gap:5px;background:var(--card,#fff);border:1px solid var(--ln);border-radius:8px;padding:4px 8px}.pzb b{color:var(--tx,#0c1a33)}.pzb small{color:var(--mut)}.ed-pz input{width:auto;padding:4px 6px}@media(max-width:640px){.ed-pz{padding-left:0}}
 .tgl{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--ln);border-radius:8px;overflow:hidden;background:var(--sf)}
 .tgl button{border:0;background:transparent;padding:6px 0;font-size:12px;font-weight:700;cursor:pointer;color:var(--mut)}
 .tgl button.on.t{background:var(--ac);color:#fff}.tgl button.on.f{background:#e8a317;color:#2a1800}
@@ -1422,8 +1422,10 @@ function linhaEd(i) {
       <input type="time" data-k="sai" value="${esc(d.sai || '')}" aria-label="Saída">
       ${campoInt('data-k="int"', d.int)}
       <span class="hh" data-hh>${horasDia(d)}</span>
-      ${S.ed.tele ? `<div class="ed-pz">Intervalo das <input type="time" data-k="intIni" value="${esc(d.intIni || '')}" aria-label="Início do intervalo"> às <input type="time" data-k="intFim" value="${esc(fimHm(d.intIni, d.int))}" aria-label="Fim do intervalo"> <span class="hint">(não conta na jornada)</span>
-        · Pausas de ${pzMin()} min <span class="hint">(contam na jornada)</span>: <input type="time" data-k="p1" value="${esc(d.p1 || '')}" aria-label="1ª pausa"><span class="hint" data-pf="p1">${d.p1 ? 'até ' + fimHm(d.p1, pzMin()) : ''}</span> e <input type="time" data-k="p2" value="${esc(d.p2 || '')}" aria-label="2ª pausa"><span class="hint" data-pf="p2">${d.p2 ? 'até ' + fimHm(d.p2, pzMin()) : ''}</span></div>` : ''}` : '<span class="fz">FOLGA</span><span class="hh"></span>'}</div>`;
+      ${S.ed.tele ? `<div class="ed-pz">
+        <span class="pzb"><b>Intervalo</b> das <input type="time" data-k="intIni" value="${esc(d.intIni || '')}" aria-label="Início do intervalo"> às <input type="time" data-k="intFim" value="${esc(fimHm(d.intIni, d.int))}" aria-label="Fim do intervalo"><small>não conta na jornada</small></span>
+        <span class="pzb"><b>1ª pausa</b> das <input type="time" data-k="p1" value="${esc(d.p1 || '')}" aria-label="Início da 1ª pausa"> às <input type="time" data-pf="p1" value="${esc(fimHm(d.p1, pzMin()))}" aria-label="Fim da 1ª pausa"><small>${pzMin()} min · conta na jornada</small></span>
+        <span class="pzb"><b>2ª pausa</b> das <input type="time" data-k="p2" value="${esc(d.p2 || '')}" aria-label="Início da 2ª pausa"> às <input type="time" data-pf="p2" value="${esc(fimHm(d.p2, pzMin()))}" aria-label="Fim da 2ª pausa"><small>${pzMin()} min · conta na jornada</small></span></div>` : ''}` : '<span class="fz">FOLGA</span><span class="hh"></span>'}</div>`;
 }
 function desenhaEditor() {
   const { c, e } = S.ed;
@@ -1455,6 +1457,12 @@ function desenhaEditor() {
   box.querySelector('#ed-ate').onchange = ev => { S.ed.e.ate = ev.target.value; S.ed.sujo = true; redesenhaDias(); };
   box.querySelector('#ed-tele').onchange = ev => { S.ed.tele = ev.target.checked; S.ed.sujo = true; redesenhaDias(); };
   box.addEventListener('input', ev => {
+    const pf = ev.target.dataset.pf;
+    if (pf) { // digitou o fim da pausa: o início é o fim menos a duração
+      const r = ev.target.closest('[data-i]'), D = S.ed.e.dias[+r.dataset.i], f = hmParaMin(ev.target.value); if (f == null) return;
+      D[pf] = fimHm(String(Math.floor(((f - pzMin() + 1440) % 1440) / 60)).padStart(2, '0') + ':' + String(((f - pzMin() + 1440) % 1440) % 60).padStart(2, '0'), 0);
+      r.querySelector(`[data-k=${pf}]`).value = D[pf]; S.ed.sujo = true; atualizaVal(); return;
+    }
     const k = ev.target.dataset.k; if (!k) return;
     const r = ev.target.closest('[data-i]'), i = +r.dataset.i;
     const D = S.ed.e.dias[i];
@@ -1465,7 +1473,7 @@ function desenhaEditor() {
     } else {
       D[k] = ev.target.value;
       if (k === 'intIni') { const f = r.querySelector('[data-k=intFim]'); if (f) f.value = fimHm(D.intIni, D.int); }
-      if (k === 'p1' || k === 'p2') { const sp = r.querySelector(`[data-pf=${k}]`); if (sp) sp.textContent = D[k] ? 'até ' + fimHm(D[k], pzMin()) : ''; }
+      if (k === 'p1' || k === 'p2') { const sp = r.querySelector(`[data-pf=${k}]`); if (sp) sp.value = fimHm(D[k], pzMin()); }
     }
     S.ed.sujo = true;
     r.querySelector('[data-hh]').textContent = horasDia(S.ed.e.dias[i]); atualizaVal(); periodosEd();

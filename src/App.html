@@ -600,8 +600,10 @@ function linhaEd(i) {
       <input type="time" data-k="sai" value="${esc(d.sai || '')}" aria-label="Saída">
       ${campoInt('data-k="int"', d.int)}
       <span class="hh" data-hh>${horasDia(d)}</span>
-      ${S.ed.tele ? `<div class="ed-pz">Intervalo das <input type="time" data-k="intIni" value="${esc(d.intIni || '')}" aria-label="Início do intervalo"> às <input type="time" data-k="intFim" value="${esc(fimHm(d.intIni, d.int))}" aria-label="Fim do intervalo"> <span class="hint">(não conta na jornada)</span>
-        · Pausas de ${pzMin()} min <span class="hint">(contam na jornada)</span>: <input type="time" data-k="p1" value="${esc(d.p1 || '')}" aria-label="1ª pausa"><span class="hint" data-pf="p1">${d.p1 ? 'até ' + fimHm(d.p1, pzMin()) : ''}</span> e <input type="time" data-k="p2" value="${esc(d.p2 || '')}" aria-label="2ª pausa"><span class="hint" data-pf="p2">${d.p2 ? 'até ' + fimHm(d.p2, pzMin()) : ''}</span></div>` : ''}` : '<span class="fz">FOLGA</span><span class="hh"></span>'}</div>`;
+      ${S.ed.tele ? `<div class="ed-pz">
+        <span class="pzb"><b>Intervalo</b> das <input type="time" data-k="intIni" value="${esc(d.intIni || '')}" aria-label="Início do intervalo"> às <input type="time" data-k="intFim" value="${esc(fimHm(d.intIni, d.int))}" aria-label="Fim do intervalo"><small>não conta na jornada</small></span>
+        <span class="pzb"><b>1ª pausa</b> das <input type="time" data-k="p1" value="${esc(d.p1 || '')}" aria-label="Início da 1ª pausa"> às <input type="time" data-pf="p1" value="${esc(fimHm(d.p1, pzMin()))}" aria-label="Fim da 1ª pausa"><small>${pzMin()} min · conta na jornada</small></span>
+        <span class="pzb"><b>2ª pausa</b> das <input type="time" data-k="p2" value="${esc(d.p2 || '')}" aria-label="Início da 2ª pausa"> às <input type="time" data-pf="p2" value="${esc(fimHm(d.p2, pzMin()))}" aria-label="Fim da 2ª pausa"><small>${pzMin()} min · conta na jornada</small></span></div>` : ''}` : '<span class="fz">FOLGA</span><span class="hh"></span>'}</div>`;
 }
 function desenhaEditor() {
   const { c, e } = S.ed;
@@ -633,6 +635,12 @@ function desenhaEditor() {
   box.querySelector('#ed-ate').onchange = ev => { S.ed.e.ate = ev.target.value; S.ed.sujo = true; redesenhaDias(); };
   box.querySelector('#ed-tele').onchange = ev => { S.ed.tele = ev.target.checked; S.ed.sujo = true; redesenhaDias(); };
   box.addEventListener('input', ev => {
+    const pf = ev.target.dataset.pf;
+    if (pf) { // digitou o fim da pausa: o início é o fim menos a duração
+      const r = ev.target.closest('[data-i]'), D = S.ed.e.dias[+r.dataset.i], f = hmParaMin(ev.target.value); if (f == null) return;
+      D[pf] = fimHm(String(Math.floor(((f - pzMin() + 1440) % 1440) / 60)).padStart(2, '0') + ':' + String(((f - pzMin() + 1440) % 1440) % 60).padStart(2, '0'), 0);
+      r.querySelector(`[data-k=${pf}]`).value = D[pf]; S.ed.sujo = true; atualizaVal(); return;
+    }
     const k = ev.target.dataset.k; if (!k) return;
     const r = ev.target.closest('[data-i]'), i = +r.dataset.i;
     const D = S.ed.e.dias[i];
@@ -643,7 +651,7 @@ function desenhaEditor() {
     } else {
       D[k] = ev.target.value;
       if (k === 'intIni') { const f = r.querySelector('[data-k=intFim]'); if (f) f.value = fimHm(D.intIni, D.int); }
-      if (k === 'p1' || k === 'p2') { const sp = r.querySelector(`[data-pf=${k}]`); if (sp) sp.textContent = D[k] ? 'até ' + fimHm(D[k], pzMin()) : ''; }
+      if (k === 'p1' || k === 'p2') { const sp = r.querySelector(`[data-pf=${k}]`); if (sp) sp.value = fimHm(D[k], pzMin()); }
     }
     S.ed.sujo = true;
     r.querySelector('[data-hh]').textContent = horasDia(S.ed.e.dias[i]); atualizaVal(); periodosEd();
