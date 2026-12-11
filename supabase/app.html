@@ -2684,7 +2684,7 @@ function contaMud(m) { const n = m.querySelectorAll('[data-mud]:checked').length
 function vImportar(m) {
   const I = S.imp, des = r => /demit|deslig|rescis/i.test(r.situacao);
   m.innerHTML = `<section class="hero"><h2>Importar o relatório do DP</h2>
-      <p>Envie o relatório <b>Relação de Empregados</b> de cada revenda (AL, SE, RP, PA…). Entram os departamentos marcados em <b>Regras → Departamentos</b> (Armazém e Entrega, se nada for marcado). Só entram <b>colaboradores novos</b>. Se alguém que já está no sistema mudou de cargo, departamento ou foi demitido, aparece em <b>Mudanças no DP</b> para você decidir. Para tirar alguém, use <b>Remover</b> na aba Cadastro. Depois de importar, complete os campos na aba <b>Cadastro</b>.</p></section>
+      <p>Envie o relatório <b>Relação de Empregados</b> de cada revenda (AL, SE, RP, PA…). Entram os departamentos marcados em <b>Regras → Departamentos</b> (Armazém e Entrega, se nada for marcado). Só entram <b>colaboradores novos</b>. Quem já está no sistema e veio <b>demitido</b> no relatório é <b>desligado automaticamente</b> (sai das escalas). Se mudou de cargo ou departamento, aparece em <b>Mudanças no DP</b> para você decidir. Para tirar alguém, use <b>Remover</b> na aba Cadastro. Depois de importar, complete os campos na aba <b>Cadastro</b>.</p></section>
     <section class="card"><div class="card-b" style="display:grid;gap:12px">
       <label class="drop" for="imp-file"><b>Escolher arquivos (.xls ou .xlsx)</b><span class="hint">Pode enviar os relatórios de várias revendas de uma vez</span></label>
       <input type="file" id="imp-file" accept=".xls,.xlsx,.xlsb,.csv" multiple hidden>
@@ -2699,10 +2699,10 @@ function vImportar(m) {
   const ok = I.arqs.filter(a => !a.erro);
   const total = ok.reduce((s, a) => s + a.rows.filter(r => !des(r) && !S.cols.some(c => c.matricula === r.matricula)).length, 0);
   // quem já está no sistema e mudou no DP
-  const muds = [], ar = s => { if (String(s || '').indexOf(PREFIXO_DEPTO) === 0) return 'prop'; const a = areaSetor(s); return a === 'arm' || a === 'ent' ? a : 'adm'; };
+  const muds = [], dem = [], ar = s => { if (String(s || '').indexOf(PREFIXO_DEPTO) === 0) return 'prop'; const a = areaSetor(s); return a === 'arm' || a === 'ent' ? a : 'adm'; };
   ok.forEach(a => a.rows.forEach(r => {
     const c = S.cols.find(x => x.matricula === r.matricula); if (!c) return;
-    if (des(r)) return muds.push({ c, r, desligar: true, txt: ['Demitido no DP: sai das escalas'] });
+    if (des(r)) { if (c.ativo !== 'N') dem.push(c); return; }
     const txt = [];
     if (nrm(r.funcao) !== nrm(c.funcao)) txt.push(`Cargo: ${esc(c.funcao)} → <b>${esc(r.funcao)}</b>`);
     if (nrm(r.departamento) !== nrm(c.departamento)) txt.push(`Departamento: ${esc(c.departamento || '—')} → <b>${esc(r.departamento)}</b>`);
@@ -2710,7 +2710,7 @@ function vImportar(m) {
     if (r.situacao && nrm(r.situacao) !== nrm(c.situacao)) txt.push(`Situação: ${esc(c.situacao || '—')} → ${esc(r.situacao)}`);
     if (txt.length) muds.push({ c, r, txt });
   }));
-  I.muds = muds;
+  I.muds = muds; I.dem = dem;
   $('#imp-res').innerHTML = I.arqs.map(a => a.erro ? `<div class="msgbox er"><b>${esc(a.nome)}</b>: ${esc(a.erro)}${a.amostra ? `<details style="margin-top:6px"><summary>O que foi lido${a.via ? ' (' + esc(a.via) + ')' : ''}: ${a.amostra.length} linhas</summary><pre style="white-space:pre-wrap;font-size:11px;margin:6px 0 0">${esc(a.amostra.join('\n')) || '(nada)'}</pre></details>` : ''}</div>` : `
     <div class="card"><div class="card-h"><h3>${esc(uniq(a.rows.map(r => r.revenda)).join(', '))}</h3><span class="hint">${esc(a.empresa || '')} · ${esc(a.nome)}${a.via ? ' · ' + a.via : ''}</span></div>
     <div class="card-b" style="display:grid;gap:8px">
@@ -2721,8 +2721,9 @@ function vImportar(m) {
       <div class="ovf"><table class="tb"><tr><th>Matrícula</th><th>Nome</th><th>Cargo</th><th>Setor</th><th>Situação</th></tr>
         ${a.rows.slice(0, 5).map(r => `<tr><td>${esc(codigoMatricula(r.matricula))}</td><td>${esc(r.nome)}</td><td>${esc(r.funcao)}</td><td>${esc(r.setor)}</td><td>${esc(r.situacao)}</td></tr>`).join('')}</table></div>
     </div></div>`).join('') +
+    (dem.length ? `<section class="card"><div class="card-h"><h3>Demitidos no DP <span class="hint">(${dem.length})</span></h3></div><div class="card-b"><p class="hint">Já estão no sistema e vieram como demitidos no relatório: <b>saem das escalas automaticamente</b> ao importar.</p><p style="margin:6px 0 0">${dem.map(c => `<small class="pill" style="background:#fdecec;color:#b42318;font-size:11px;padding:2px 8px">${esc(c.nome)} · ${esc(c.revenda)}</small>`).join(' ')}</p></div></section>` : '') +
     blocoMudancas(muds) +
-    (ok.length ? `<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn" data-cancel>Cancelar</button><button type="button" class="btn pr" data-imp ${total ? '' : 'disabled'}>${ic('up')}${total ? 'Incluir ' + total + ' novos' : 'Nenhum colaborador novo'}</button></div>` : '');
+    (ok.length ? `<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn" data-cancel>Cancelar</button><button type="button" class="btn pr" data-imp ${total || dem.length ? '' : 'disabled'}>${ic('up')}${total || dem.length ? [total ? 'Incluir ' + total + ' novos' : '', dem.length ? 'desligar ' + dem.length + ' demitido(s)' : ''].filter(Boolean).join(' e ').replace(/^d/, 'D') : 'Nenhum colaborador novo'}</button></div>` : '');
   const cx = m.querySelector('[data-cancel]'); if (cx) cx.onclick = () => { S.imp = null; vImportar(m); };
   const mt = m.querySelector('[data-mtodos]'); if (mt) mt.onclick = () => { const cs = [...m.querySelectorAll('[data-mud]')], todos = cs.every(x => x.checked); cs.forEach(x => { x.checked = !todos; }); contaMud(m); };
   m.querySelectorAll('[data-mud]').forEach(x => { x.onchange = () => contaMud(m); });
@@ -2746,7 +2747,7 @@ function vImportar(m) {
     if (rows.some(r => !r.revenda)) throw new Error('Há linhas sem revenda identificada. Confira o nome do departamento no relatório.');
     const r = await call('importar', { rows });
     S.imp = null;
-    toast(`Importado (${esc(r.revendas.join(', '))}): <b>${r.novos}</b> novos incluídos · ${r.jaExistiam} já estavam cadastrados. Agora complete o <b>Cadastro</b>.`);
+    toast(`Importado (${esc(r.revendas.join(', '))}): <b>${r.novos}</b> novos incluídos${r.demitidos && r.demitidos.length ? ` · <b>${r.demitidos.length}</b> demitido(s) desligado(s)` : ''} · ${r.jaExistiam} já estavam cadastrados. Agora complete o <b>Cadastro</b>.`);
     S.view = 'cadastro'; await carregar();
     if (r.removidos && r.removidos.length) reativarRemovidos(r.removidos);
   });

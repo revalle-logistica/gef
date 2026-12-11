@@ -828,7 +828,8 @@ function setTele_(u, d) {
 /**
  * Importa o relatório do DP já lido no navegador.
  * d.rows = [{matricula, nome, funcao, revenda, setor, departamento, situacao, admissao}]
- * Só INCLUI colaboradores novos: quem já foi importado antes não é alterado (nem quem foi removido).
+ * INCLUI colaboradores novos e DESLIGA na hora quem já está no sistema e veio demitido no relatório.
+ * Outras mudanças de quem já existe (cargo, departamento, área) vão para "Mudanças no DP".
  * A exclusão é manual, na tela Cadastro.
  */
 function importar_(u, d) {
@@ -838,15 +839,21 @@ function importar_(u, d) {
     const atual = ler_('Colaboradores'), mapa = {};
     atual.forEach(function (c) { mapa[c.matricula] = c; });
     const grupos = uniq_(rows.map(function (r) { return String(r.revenda || '').trim() + '|' + areaSetor(r.setor); }));
-    const vistos = {}, res = { novos: 0, jaExistiam: 0, desligados: 0, removidos: [] };
+    const vistos = {}, res = { novos: 0, jaExistiam: 0, desligados: 0, removidos: [], demitidos: [] };
     const quando = agora_();
     rows.forEach(function (r) {
       const m = String(r.matricula || '').trim();
       if (!m || !String(r.nome || '').trim() || vistos[m]) return;
       vistos[m] = true;
-      if (mapa[m]) { // já importado antes: não altera (exclusão é manual), mas avisa quem foi removido e continua na planilha
+      if (mapa[m]) { // já importado antes: só a demissão é aplicada na hora; o resto vai para "Mudanças no DP"
         res.jaExistiam++;
         const c = mapa[m];
+        if (c.ativo !== 'N' && /demit|deslig|rescis/i.test(String(r.situacao || ''))) {
+          c.ativo = 'N'; c.situacao = String(r.situacao).trim(); c.atualizadoEm = quando;
+          res.demitidos.push({ matricula: m, nome: c.nome, revenda: c.revenda });
+          log_(u, m, 'demitido no DP', c.situacao + ' · desligado automaticamente na importação');
+          return;
+        }
         if (c.ativo === 'N' && !/demit|deslig|rescis/i.test(String(r.situacao || ''))) res.removidos.push({ matricula: m, nome: c.nome, funcao: c.funcao, revenda: c.revenda, setor: c.setor, quando: c.atualizadoEm });
         return;
       }
