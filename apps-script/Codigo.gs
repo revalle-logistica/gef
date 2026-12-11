@@ -1295,6 +1295,13 @@ function liberarDP_(u, d) {
       res.liberados++;
     });
     if (res.liberados) { gravarTudo_('LiberacoesDP', libs); log_(u, '', 'liberarDP', res.liberados + ' escala(s)'); }
+    // Liberação de alteração marcada "fecha ao liberar p/ DP": some assim que a escala é liberada ao DP (trava volta).
+    const lc = ler_('Config').filter(function (x) { return x.chave === 'ESCALA_LIBERACOES'; })[0];
+    if (lc) {
+      const ol = parse_(lc.valor, {}), fechou = [];
+      mats.forEach(function (m) { if (ol[m] && ol[m].fechaNoDP && idx[m] != null && libs[idx[m]].liberadoEm === quando) { delete ol[m]; fechou.push(m); } });
+      if (fechou.length) { lc.valor = JSON.stringify(ol); gravarLinha_('Config', lc); log_(u, '', 'trava da escala voltou', fechou.length + ' colaborador(es) liberado(s) ao DP'); }
+    }
     res.libs = {}; mats.forEach(function (m) { const o = idx[m] != null ? libs[idx[m]] : null; if (o) res.libs[m] = { assinatura: o.assinatura, por: o.liberadoPor, em: o.liberadoEm, visto: o.vistoAssinatura, vistoPor: o.vistoPor, vistoEm: o.vistoEm }; });
     return res;
   });
