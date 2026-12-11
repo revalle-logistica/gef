@@ -13,6 +13,9 @@ export function bancoPg(sql) {
         cache: Object.fromEntries(cache.map((r) => [r.k, { v: r.v, exp: +r.exp }])),
       };
     },
+    async historicoDe(mat) {
+      return await q`select quando, usuario, matricula, acao, detalhe from gef.historico where matricula = ${mat} order by quando desc limit 80`;
+    },
     async gravarCache(m) {
       for (const [k, x] of Object.entries(m || {})) {
         if (x == null) await q`delete from gef.cache where k = ${k}`;

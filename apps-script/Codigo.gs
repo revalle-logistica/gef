@@ -54,6 +54,7 @@ const CFG_PADRAO = [
   ['TRAVA_ESCALA', 'S', 'Escala em ciclos de 2 meses (dez–jan, fev–mar…): o supervisor só altera o próximo ciclo, do dia 1 ao dia-limite do último mês do ciclo atual (S/N)'],
   ['TRAVA_CICLO_INICIO', '2027-03', 'Mês em que começam os ciclos de 2 meses da escala (antes disso, o primeiro bloco já fechado)'],
   ['TRAVA_ESCALA_DIA', '10', 'Dia-limite do mês para alterar a escala do próximo ciclo'],
+  ['COBERTURA_MIN', '[]', 'Cobertura mínima por turno e função (editada no Painel)'],
   ['ESCALA_PEDIDOS', '[]', 'Pedidos dos supervisores para liberar a alteração da escala fora da janela'],
   ['ESCALA_LIBERACOES', '{}', 'Colaboradores liberados pelo administrador/DP para alterar a escala fora da janela (por matrícula, com data final)'],
   ['PRAZO_DIA_MES', '', 'Todo mês, até este dia, as escalas do mês seguinte devem estar liberadas ao DP (1 a 28; vazio = sem prazo mensal)'],
@@ -156,6 +157,9 @@ function rotas_() {
   replicarSemana: { f: replicarSemana_ },
   liberarEdicao: { f: liberarEdicao_, admin: true, dp: true },
   pedirLiberacao: { f: pedirLiberacao_ },
+  confirmarCiclo: { f: confirmarCiclo_ },
+  salvarCobertura: { f: salvarCobertura_ },
+  historicoColab: { f: historicoColab_ },
   decidirLiberacao: { f: decidirLiberacao_, admin: true, dp: true },
   removerFeriado: { f: removerFeriado_, admin: true },
   converterPlanilha: { f: converterPlanilha_, admin: true, dp: true },
@@ -281,10 +285,10 @@ function uniq_(a) { return Array.from(new Set(a.filter(String))).sort(); }
 /** Administrador vê todos; supervisor vê só os colaboradores vinculados a ele na tela Cadastro. */
 /** Administrador e DP veem todos os colaboradores. */
 /** Perfil Leitura (dado pelo Painel a quem tem conta): só consulta, nas revendas liberadas. */
-var LEITURA_OK_ = { carregar: 1, logout: 1, trocarSenha: 1, exportPdf: 1, feriasDados: 1 };
+var LEITURA_OK_ = { historicoColab: 1, carregar: 1, logout: 1, trocarSenha: 1, exportPdf: 1, feriasDados: 1 };
 function veTudo_(u) { return u.perfil === 'ADMIN' || u.perfil === 'DP'; }
 /** Ações de escala/férias/QLP que o DP não faz (ele só consulta). */
-var SO_ADMIN_SUP_ = { liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
+var SO_ADMIN_SUP_ = { confirmarCiclo: 1, liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
 function podeVer_(u, c) {
   if (veTudo_(u)) return true;
   if (u.perfil === 'ANALISTA' || u.perfil === 'LEITURA') {
@@ -758,6 +762,56 @@ function salvarLote_(u, d) {
     log_(u, '', 'escala em lote', res.salvos + ' salvos · ' + res.falhas.length + ' não salvos · ' + vig + (ate ? ' a ' + ate : '') + ' · folgas ' + DIAS_CURTO[d.folga1 === undefined || d.folga1 === '' ? 6 : +d.folga1] + '/' + DIAS_CURTO[+d.folga2] + ' ' + d.ent + '-' + d.sai);
     return res;
   });
+}
+
+/**
+ * Janela aberta: confirma a escala atual para o próximo ciclo, sem alterar (conta como revisada).
+ * Se já existe período começando no ciclo, só marca a revisão; senão cria o período a partir do início do ciclo com os mesmos dias.
+ */
+function confirmarCiclo_(u, d) {
+  const mats = (d.matriculas || []).map(String);
+  if (!mats.length) throw new Error('Selecione ao menos um colaborador.');
+  return comLock_(function () {
+    const cfg = cfg_(), h = hoje_(), j = janelaEscala(h, cfg);
+    if (!j.aberta && u.perfil !== 'ADMIN') throw new Error('A janela de revisão não está aberta agora.');
+    const ini = j.prox.ini, cols = {}, todas = ler_('Escalas'), res = { salvos: 0, falhas: [], ciclo: j.prox.nome };
+    ler_('Colaboradores').forEach(function (c) { cols[c.matricula] = c; });
+    mats.forEach(function (m) {
+      const c = cols[m];
+      if (!c || c.ativo === 'N' || !podeVer_(u, c)) { res.falhas.push({ matricula: m, nome: c ? c.nome : m, motivo: 'Sem acesso ou inativo.' }); return; }
+      const tv = travaEscala_(u, c, [ini], todas, cfg);
+      if (tv) { res.falhas.push({ matricula: m, nome: c.nome, motivo: tv }); return; }
+      const cov = todas.filter(function (r) { return r.matricula === m && r.vigencia <= ini && (!r.ate || r.ate >= ini); })[0];
+      if (!cov) { res.falhas.push({ matricula: m, nome: c.nome, motivo: 'Sem escala para repetir: monte a escala.' }); return; }
+      if (cov.vigencia === ini) { cov.atualizadoPor = u.nome; cov.atualizadoEm = agora_(); res.salvos++; log_(u, m, 'confirmou escala sem alteração', j.prox.nome); return; }
+      const r = gravaEscala_(u, c, { vigencia: ini, ate: cov.ate || '', dias: parse_(cov.dias, []) }, cfg, todas, '');
+      if (r.gravou) { res.salvos++; log_(u, m, 'confirmou escala sem alteração', j.prox.nome + ' · período a partir de ' + ini); }
+      else res.falhas.push({ matricula: m, nome: c.nome, motivo: r.val.msgs.filter(function (x) { return x.nivel === 'erro'; }).map(function (x) { return x.texto; }).join(' ') });
+    });
+    gravarTudo_('Escalas', todas);
+    if (mats.length > 1) log_(u, '', 'confirmou escala sem alteração (lote)', j.prox.nome + ' · ' + res.salvos + ' confirmados · ' + res.falhas.length + ' não');
+    return res;
+  });
+}
+/** Cobertura mínima por revenda + turno + função. d.regras = [{revenda, turno, funcao, min}] */
+function salvarCobertura_(u, d) {
+  if (u.perfil !== 'ADMIN' && u.perfil !== 'SUPERVISOR') throw new Error('Só administrador ou supervisor.');
+  const regras = (d.regras || []).map(function (r) { return { revenda: String(r.revenda || '').trim(), turno: String(r.turno || '').trim(), funcao: String(r.funcao || '').trim(), min: Math.max(1, Math.min(99, parseInt(r.min, 10) || 1)) }; })
+    .filter(function (r) { return r.revenda && r.funcao; });
+  return comLock_(function () {
+    const cfgL = ler_('Config'), l = cfgL.filter(function (x) { return x.chave === 'COBERTURA_MIN'; })[0], v = JSON.stringify(regras);
+    if (l) { l.valor = v; gravarLinha_('Config', l); } else gravarLinha_('Config', { chave: 'COBERTURA_MIN', valor: v, descricao: 'Cobertura mínima por turno e função' });
+    log_(u, '', 'alterou cobertura mínima', regras.length + ' regras');
+    return { regras: regras };
+  });
+}
+/** Histórico de alterações de um colaborador (mais recente primeiro). */
+function historicoColab_(u, d) {
+  const c = achaColab_(u, d.matricula), us = {};
+  ler_('Usuarios').forEach(function (x) { us[String(x.login).toLowerCase()] = x.nome; });
+  return { itens: ler_('Historico').filter(function (h) { return h.matricula === c.matricula; })
+    .sort(function (a, b) { return a.quando < b.quando ? 1 : -1; }).slice(0, 60)
+    .map(function (h) { return { quando: h.quando, quem: us[String(h.usuario).toLowerCase()] || h.usuario || 'sistema', acao: h.acao, detalhe: h.detalhe }; }) };
 }
 
 /** Marca/desmarca o colaborador como teleatendimento (6h/dia). */

@@ -513,6 +513,27 @@ input,select,textarea{border-radius:10px}
 }
 @media print{.side,.tb,.scrim{display:none!important}.app{display:block}}
 </style>
+<style>
+.cobt{border-collapse:separate;border-spacing:4px;width:100%;min-width:640px;table-layout:fixed}.cobt th:first-child,.cobt td.n{width:34%}.cobt th:last-child:empty,.cobt td:last-child:has(.fx-lk){width:34px}
+.cobt th{font-size:11px;color:var(--mut);font-weight:700;text-align:center}.cobt th small{font-weight:500}
+.cobt td{text-align:center;border-radius:10px;padding:8px 4px;font:800 15px var(--fd)}.cobt td small{font-weight:600;font-size:11px;opacity:.7}
+.cobt td.n{text-align:left;font:600 13px var(--fb);background:none}.cobt td.n small{display:block;color:var(--mut);font-weight:500;font-size:11.5px}
+.cobt td.co{background:var(--oks);color:var(--ok)}.cobt td.cf{background:var(--ers);color:var(--er);box-shadow:inset 0 0 0 2px #f3b3ab}.cobt td.cx{color:#b7c0d0;font-weight:400}
+.cobf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px dashed var(--ln)}.cobf select{width:auto;min-width:150px}
+.pill.p-OK{background:var(--oks);color:var(--ok)}.pill.p-ERRO{background:var(--ers);color:var(--er)}
+.hist{border:1px solid var(--ln);border-radius:12px;padding:10px 14px;background:var(--sunk)}.hist summary{cursor:pointer;font-weight:700}
+.hl{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;max-height:260px;overflow:auto}.hl li{font-size:12.5px;border-left:3px solid #2563eb;padding-left:10px}.hl li span{color:var(--mut)}
+/* lista mais leve */
+.ln{padding:8px 16px}
+.gh{background:#fff;color:var(--ink);border-top:1px solid var(--ln);border-bottom:1px solid var(--ln);border-left:4px solid #2563eb;padding:12px 16px}
+.gh b{color:#0a1f4f}.gh span{color:var(--mut);opacity:1}
+.gh .btn{background:#fff;border-color:var(--ln);color:var(--ink)}
+.gf{background:#f7f9fd}
+</style>
+<style>
+.inst-w{text-align:center;padding:8px 0 0}.inst-b{background:#0a1f4f;color:#fff;border-color:#0a1f4f}
+.inst{font-size:13px;color:var(--mut);display:inline-block;text-align:left}.inst summary{cursor:pointer;font-weight:700;color:#0a1f4f}.inst p{margin:6px 0 0}
+</style>
 </head>
 <body>
   <div id="root"><div class="boot">Carregando…</div></div>
@@ -925,7 +946,7 @@ function vEscalas(m) {
     return;
   }
   m.innerHTML = `<section class="card">
-    ${avisoPedidos()}${avisoJanela()}<div class="esc-top">${barraSemana()}<label class="busca">${ic('search')}<input type="search" data-f="q" value="${esc(f.q)}" placeholder="Buscar nome, matrícula ou função" aria-label="Buscar"></label></div>
+    ${avisoPedidos()}${avisoJanela()}${avisoCob()}<div class="esc-top">${barraSemana()}<label class="busca">${ic('search')}<input type="search" data-f="q" value="${esc(f.q)}" placeholder="Buscar nome, matrícula ou função" aria-label="Buscar"></label></div>
     <div class="fx" id="fbar"></div>
     <div class="acts" id="acts"></div>
     <div class="ls" id="ls"></div></section>`;
@@ -944,6 +965,15 @@ function vEscalas(m) {
     else if (t.dataset.ac === 'todos') { const L = filtrados(); const all = L.every(c => S.sel.has(c.matricula)); L.forEach(c => all ? S.sel.delete(c.matricula) : S.sel.add(c.matricula)); lista(); }
     else if (t.dataset.ac === 'limpar') { S.sel.clear(); lista(); }
     else if (t.dataset.ac === 'lote') modalLote();
+    else if (t.dataset.ac === 'confirmar') ocupado(t, async () => {
+      const j = janelaEscala(hoje(), S.cfg), L = alvo().lista.filter(c => c.escala && !revisadaCiclo(c, j));
+      if (!L.length) return toast('Todos desta lista já foram revisados.');
+      if (!confirm(`Confirmar a escala de ${L.length} colaborador(es) para ${j.prox.nome} sem alterar nada?\n\nQuem precisa mudar, abra e ajuste antes.`)) return;
+      const r = await call('confirmarCiclo', { matriculas: L.map(c => c.matricula) }); await carregar();
+      if (r.falhas.length) abrirModal(`<div class="mdl-h"><div><h2>${r.salvos} confirmados · ${r.falhas.length} não</h2><small>Ajuste estes individualmente</small></div><button type="button" class="x" data-x>×</button></div>
+        <div class="mdl-b ovf"><table class="tb"><tr><th>Colaborador</th><th>Motivo</th></tr>${r.falhas.map(x => `<tr><td><b>${esc(x.nome)}</b></td><td>${esc(x.motivo)}</td></tr>`).join('')}</table></div><div class="mdl-f"><button type="button" class="btn pr" data-x>Entendi</button></div>`);
+      else toast(`Escala de <b>${r.salvos}</b> colaborador(es) confirmada para ${esc(r.ciclo)}.`);
+    });
     else if (t.dataset.ac === 'liberar') ocupado(t, async () => { await liberarDP(alvo().lista); lista(); });
     else if (t.dataset.ac === 'visto') ocupado(t, async () => { await vistoDP(alvo().lista); lista(); });
     else if (t.dataset.ac === 'xls') ocupado(t, () => excelLote(alvo().lista));
@@ -980,7 +1010,8 @@ function acoes() {
     ${ns ? `<b>${ns} selecionado${ns > 1 ? 's' : ''}</b><button type="button" class="fx-lk" data-ac="limpar">limpar</button>` : `<span class="hint">ações valem para os ${a.lista.length} da lista</span>`}
     <span class="sp"></span>
     ${ehAnalista() ? '<span class="hint">Para mudar uma escala, abra o colaborador e envie a proposta ao supervisor.</span>' : soLer() ? (() => { const n = a.lista.filter(pedeVisto).length; return `<button type="button" class="btn sm ${n ? 'dk' : ''}" data-ac="visto" ${n ? '' : 'disabled'} title="Some o aviso de nova/alterada">✓ Marcar como visto${n ? ' (' + n + ')' : ''}</button>`; })()
-      : `<button type="button" class="btn sm dk" data-ac="lote">${ic('wand')}Horário em lote</button>${(() => { const n = a.lista.filter(podeLiberar).length; return `<button type="button" class="btn sm ${n ? 'pr' : ''}" data-ac="liberar" ${n ? '' : 'disabled'} title="Envia para o DP a escala como está agora">➜ Liberar para o DP${n ? ' (' + n + ')' : ''}</button>`; })()}`}
+      : `${(() => { if (!travaLigada()) return ''; const j = janelaEscala(hoje(), S.cfg); if (!j.aberta) return ''; const n = a.lista.filter(c => c.escala && !revisadaCiclo(c, j)).length;
+          return `<button type="button" class="btn sm ok" data-ac="confirmar" ${n ? '' : 'disabled'} title="Repete a escala atual em ${esc(j.prox.nome)} sem mudar nada: conta como revisada">✓ Confirmar p/ ${esc(j.prox.nome)}${n ? ' (' + n + ')' : ''}</button>`; })()}<button type="button" class="btn sm dk" data-ac="lote">${ic('wand')}Horário em lote</button>${(() => { const n = a.lista.filter(podeLiberar).length; return `<button type="button" class="btn sm ${n ? 'pr' : ''}" data-ac="liberar" ${n ? '' : 'disabled'} title="Envia para o DP a escala como está agora">➜ Liberar para o DP${n ? ' (' + n + ')' : ''}</button>`; })()}`}
     <details class="dd"><summary class="btn sm">${ic('pdf')}Baixar <span class="car">▾</span></summary><div class="dd-m">
       <span class="dd-t">Planilha</span>
       <button type="button" data-ac="xls">${ic('xls')}<span><b>Excel</b><small>Escalas da lista</small></span></button>
@@ -1098,6 +1129,60 @@ function abrirPedidos(depois) {
 const hTxt = m => Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '');
 const teleDiaTxt = () => hTxt(horasCfgMin(S.cfg.TELE_DIARIO, 432));
 document.addEventListener('click', e => document.querySelectorAll('details.dd[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
+/* ---- cobertura mínima por turno e função ---- */
+function regrasCob() { try { const r = JSON.parse(S.cfg.COBERTURA_MIN || '[]'); return Array.isArray(r) ? r : []; } catch (e) { return []; } }
+const casaCob = (r, c) => c.ativo !== 'N' && c.revenda === r.revenda && c.funcao === r.funcao && (!r.turno || String(c.turno || '') === r.turno);
+/** Para cada regra: quantos trabalham em cada dia da semana (seg..dom a partir de S.semana) e os furos. */
+function coberturaSemana(regras) {
+  const dias = [0, 1, 2, 3, 4, 5, 6].map(i => isoMaisDias(S.semana, i));
+  return regras.map(r => {
+    const cs = S.cols.filter(c => casaCob(r, c)), n = dias.map(() => 0);
+    cs.forEach(c => semanaEfetiva(c.escala, S.semana, feriasDe(c.matricula), feriadosDe(c.revenda), ajustesDe(c.matricula)).forEach((d, i) => { if (d && d.tipo === 'T') n[i]++; }));
+    const conta = dias.map(d => r.dom || diaSemanaIso(d) !== 6);
+    return { r, cs, n, dias, conta, furos: n.reduce((a, v, i) => a + (conta[i] && v < r.min ? 1 : 0), 0) };
+  });
+}
+function cardCobertura(rev) {
+  const pode = S.user.perfil === 'ADMIN' || S.user.perfil === 'SUPERVISOR';
+  const todas = regrasCob(), R = coberturaSemana(todas.filter(r => !rev || r.revenda === rev)), furos = R.reduce((a, x) => a + x.furos, 0);
+  const dias = [0, 1, 2, 3, 4, 5, 6].map(i => isoMaisDias(S.semana, i));
+  const revs = uniq(S.cols.map(c => c.revenda)).sort();
+  return `<section class="card" id="cob"><div class="card-h"><h3>Cobertura mínima por turno</h3>${R.length ? (furos ? `<span class="pill p-ERRO">⚠️ ${furos} furo${furos > 1 ? 's' : ''} na semana</span>` : '<span class="pill p-OK">✅ Todos os turnos cobertos</span>') : ''}</div>
+    <div class="card-b ovf">${R.length ? `<table class="cobt"><tr><th></th>${dias.map(d => `<th>${DIAS_CURTO[diaSemanaIso(d)]}<br><small>${ddmm(d)}</small></th>`).join('')}${pode ? '<th></th>' : ''}</tr>
+      ${R.map((x, k) => `<tr><td class="n"><b>${esc(x.r.funcao)}</b><small>${esc(x.r.revenda)}${x.r.turno ? ' · ' + esc(x.r.turno) : ''} · mínimo ${x.r.min} · ${x.cs.length} pessoa${x.cs.length === 1 ? '' : 's'}</small></td>
+        ${x.n.map((v, i) => !x.conta[i] ? '<td class="cx">—</td>' : `<td class="${v < x.r.min ? 'cf' : 'co'}" title="${v} trabalhando de ${x.r.min} necessário(s)">${v}<small>/${x.r.min}</small></td>`).join('')}
+        ${pode ? `<td><button type="button" class="fx-lk" data-cobdel="${todas.indexOf(x.r)}" title="Tirar esta regra">✕</button></td>` : ''}</tr>`).join('')}</table>`
+      : '<p class="hint">Nenhuma regra ainda. Cadastre o mínimo de pessoas por turno e função para o sistema avisar quando algum dia ficar descoberto.</p>'}
+    ${pode ? `<form class="cobf" id="cobf"><select name="rev" required><option value="">Revenda…</option>${revs.map(r => `<option${r === rev ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>
+      <select name="fun" required><option value="">Função…</option></select><select name="tur"><option value="">Qualquer turno</option></select>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px">Mín.<input name="min" type="number" min="1" max="99" value="1" style="width:64px"></label>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="dom" style="width:auto"> conta domingo</label>
+      <button class="btn sm pr" type="submit">Adicionar regra</button></form>` : ''}</div></section>`;
+}
+function ligaCobertura(m, redesenha) {
+  const f = m.querySelector('#cobf');
+  const salvar = async regras => { const r = await call('salvarCobertura', { regras }); S.cfg.COBERTURA_MIN = JSON.stringify(r.regras); redesenha(); };
+  m.querySelectorAll('[data-cobdel]').forEach(b => b.onclick = () => ocupado(b, () => { const L = regrasCob(); L.splice(+b.dataset.cobdel, 1); return salvar(L); }));
+  if (!f) return;
+  const enche = () => {
+    const cs = S.cols.filter(c => c.ativo !== 'N' && c.revenda === f.rev.value);
+    f.fun.innerHTML = '<option value="">Função…</option>' + uniq(cs.map(c => c.funcao)).sort().map(x => `<option>${esc(x)}</option>`).join('');
+    f.tur.innerHTML = '<option value="">Qualquer turno</option>';
+  };
+  f.rev.onchange = enche; if (f.rev.value) enche();
+  f.fun.onchange = () => { const cs = S.cols.filter(c => c.ativo !== 'N' && c.revenda === f.rev.value && c.funcao === f.fun.value); f.tur.innerHTML = '<option value="">Qualquer turno</option>' + uniq(cs.map(c => c.turno).filter(Boolean)).sort().map(x => `<option>${esc(x)}</option>`).join(''); };
+  f.onsubmit = ev => { ev.preventDefault(); ocupado(f.querySelector('[type=submit]'), () => salvar(regrasCob().concat([{ revenda: f.rev.value, funcao: f.fun.value, turno: f.tur.value, min: +f.min.value || 1, dom: f.dom.checked }]))); };
+}
+function avisoCob() {
+  const R = coberturaSemana(regrasCob().filter(r => !S.f.rev || r.revenda === S.f.rev)), f = R.filter(x => x.furos);
+  if (!f.length) return '';
+  return `<div class="msgbox er jan">⚠️ <b>${f.reduce((a, x) => a + x.furos, 0)} furo(s) de cobertura nesta semana:</b> ${f.slice(0, 3).map(x => `${esc(x.r.funcao)}${x.r.turno ? ' · ' + esc(x.r.turno) : ''} (${x.dias.filter((d, i) => x.conta[i] && x.n[i] < x.r.min).map(d => DIAS_CURTO[diaSemanaIso(d)]).join(', ')})`).join(' · ')}. Veja no Painel.</div>`;
+}
+/** Já revisada na janela aberta? (período que cobre o próximo ciclo salvo depois que a janela abriu) */
+function revisadaCiclo(c, j) {
+  const ps = (c.escala && c.escala.periodos) || [];
+  return ps.some(p => p.vigencia <= j.prox.fim && (!p.ate || p.ate >= j.prox.ini) && String(p.em || '').slice(0, 10) >= j.prox.abre);
+}
 const pzMin = () => +S.cfg.TELE_PAUSA_MIN || 10;
 /** hh:mm + minutos (vira o dia se passar de 24h); '' se o início estiver vazio. */
 function fimHm(ini, min) { const m = hmParaMin(ini); if (m == null) return ''; const f = (m + (+min || 0)) % 1440; return String(Math.floor(f / 60)).padStart(2, '0') + ':' + String(f % 60).padStart(2, '0'); }
@@ -1166,7 +1251,7 @@ function desenhaEditor() {
       <div class="fer"><b>Férias</b><div id="ed-fer"></div>
         <form class="addp" id="ed-ferf"><input type="date" name="inicio" aria-label="Início das férias"><input type="date" name="fim" aria-label="Fim das férias"><input name="obs" placeholder="Obs. (opcional)" maxlength="120"><button class="btn sm" type="submit">Adicionar férias</button></form></div>
       ${S.ed.vigOrig && c.escala && c.escala.em ? `<p class="hint">Última alteração: ${esc(c.escala.por)} em ${esc(dh(c.escala.em))}</p>` : (c.escala ? '<p class="hint">Novo período: ajuste o horário e as datas e salve.</p>' : '<p class="hint">Escala nova: sugerimos o horário padrão com folga no sábado e no domingo. Ajuste e salve.</p>')}
-      <div id="ed-lnk"></div>
+      <details class="hist" id="ed-hist"><summary>🕘 Histórico de alterações</summary><div class="hist-b"><span class="hint">Carregando…</span></div></details>
       ${ehAnalista() ? `${propsPend(c).filter(p => p.tipo === 'escala').length ? '<p class="msgbox">Você já tem uma proposta de escala aguardando o supervisor para esta pessoa. Enviar outra substitui a anterior.</p>' : ''}
         <label class="f">Comentário para o supervisor <span class="hint">(opcional)</span><textarea id="ed-obs" rows="2" maxlength="500" placeholder="Ex.: troca da folga para cobrir a rota de Irará"></textarea></label>` : ''}
     </div>
@@ -1175,6 +1260,14 @@ function desenhaEditor() {
   const box = modal.querySelector('.mdl');
   box.querySelector('#ed-vig').onchange = ev => { S.ed.e.vigencia = ev.target.value; S.ed.sujo = true; redesenhaDias(); };
   box.querySelector('#ed-ate').onchange = ev => { S.ed.e.ate = ev.target.value; S.ed.sujo = true; redesenhaDias(); };
+  const hs = box.querySelector('#ed-hist');
+  if (hs) hs.ontoggle = async () => {
+    if (!hs.open || hs.dataset.ok) return; hs.dataset.ok = 1;
+    const w = hs.querySelector('.hist-b');
+    try { const r = await call('historicoColab', { matricula: c.matricula });
+      w.innerHTML = r.itens.length ? `<ul class="hl">${r.itens.map(x => `<li><b>${esc(dh(x.quando))}</b> · ${esc(x.quem)}<br><span>${esc(x.acao)}${x.detalhe ? ' — ' + esc(x.detalhe) : ''}</span></li>`).join('')}</ul>` : '<span class="hint">Nenhuma alteração registrada.</span>';
+    } catch (e) { w.innerHTML = `<span class="hint">${esc(e.message)}</span>`; }
+  };
   box.querySelector('#ed-tele').onchange = ev => { S.ed.tele = ev.target.checked; S.ed.sujo = true; redesenhaDias(); };
   box.addEventListener('input', ev => {
     const pf = ev.target.dataset.pf;
@@ -1935,6 +2028,7 @@ function vPainel(m) {
       <div class="kpi ALERTA"><span>Com alerta</span><b>${k.ALERTA}</b><small>${pc(k.ALERTA)}%</small></div>
       <div class="kpi ERRO"><span>Com erro</span><b>${k.ERRO}</b><small>${pc(k.ERRO)}%</small></div>
       <div class="kpi SEM"><span>Sem escala</span><b>${k.SEM}</b><small>${pc(k.SEM)}%</small></div></div>
+    ${cardCobertura(P.rev)}
     <section class="card"><div class="card-h"><h3>Andamento por ${!P.rev ? 'revenda' : !P.dep ? 'departamento' : 'função'}</h3><div class="leg"><span><span class="dot d-OK"></span> OK</span><span><span class="dot d-ALERTA"></span> Alerta</span><span><span class="dot d-ERRO"></span> Erro</span><span><span class="dot d-SEM"></span> Sem escala</span></div></div>
       <div class="card-b prg">${and.map(x => { const c = cnt(x.a), n = x.a.length; return `<div class="pr"><b title="${esc(x.g)}">${esc(x.g)}</b><div class="stk">${['OK', 'ALERTA', 'ERRO', 'SEM'].map(s => c[s] ? `<i class="${s}" style="width:${c[s] / n * 100}%" title="${ROT[s]}: ${c[s]}"></i>` : '').join('')}</div><span class="pc">${Math.round((c.OK + c.ALERTA) / n * 100)}%</span></div>`; }).join('') || '<p class="hint">Sem dados.</p>'}</div></section>
     <section class="card"><div class="card-h"><h3>Pessoas trabalhando por dia</h3><span class="hint">semana de ${dataBr(S.semana)} · sem quem está de férias · a última coluna mostra quem está sem escala</span></div>
@@ -1943,6 +2037,7 @@ function vPainel(m) {
       <div class="pend">${pend.map(c => `<button type="button" data-ed="${esc(c.matricula)}"><span class="pill p-${st(c)}">${ROT[st(c)]}</span><b>${esc(c.nome)}</b><small>${esc(c.funcao)} · ${esc(c.vis.areaNome)}${c.vis.area === 'adm' ? '' : ' · ' + esc(c.vis.grupo)} · ${esc(c.revenda)}${c.val ? '<br>' + esc((c.val.msgs.find(x => x.nivel === 'erro') || {}).texto || '') : ''}</small></button>`).join('') || '<p class="empty">Nada pendente. Todas as escalas estão válidas.</p>'}</div></section>`;
   m.onchange = e => { if (trataCascata(P, colsEsc(), e.target)) vPainel(m); };
   ligaSemana(m, () => vPainel(m));
+  ligaCobertura(m, () => vPainel(m));
   m.onclick = e => {
     const v = e.target.closest('[data-rc], [data-ac=limpaf]'); if (v && trataCascata(P, colsEsc(), v)) return vPainel(m);
     const ps = e.target.closest('[data-prazosalva]');
@@ -2756,6 +2851,30 @@ function modalSenha() {
 }
 
 /* ================= minha escala (link do colaborador, só leitura) ================= */
+/* ---- "Minha escala" como app no celular ---- */
+let pwaEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pwaEvt = e; const b = document.querySelector('[data-inst]'); if (b) b.hidden = false; });
+function pwaMinha() {
+  const base = 'https://revalle-logistica.github.io/gef/';
+  const set = (sel, tag, attrs) => { let el = document.head.querySelector(sel); if (!el) { el = document.createElement(tag); document.head.appendChild(el); } Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); };
+  set('link[rel=manifest]', 'link', { rel: 'manifest', href: base + 'manifest-minha.json' });
+  set('link[rel=apple-touch-icon]', 'link', { rel: 'apple-touch-icon', href: base + 'logo-180.png' });
+  set('meta[name=apple-mobile-web-app-title]', 'meta', { name: 'apple-mobile-web-app-title', content: 'Minha escala' });
+  set('meta[name=apple-mobile-web-app-capable]', 'meta', { name: 'apple-mobile-web-app-capable', content: 'yes' });
+  set('meta[name=theme-color]', 'meta', { name: 'theme-color', content: '#0a1f4f' });
+  if ('serviceWorker' in navigator && location.hostname.endsWith('github.io')) navigator.serviceWorker.register(base + 'sw.js', { scope: base }).catch(() => {});
+}
+const instalado = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function botaoInstalar() {
+  if (instalado()) return '';
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  return ios ? `<details class="inst"><summary>📲 Colocar na tela inicial</summary><p>No Safari, toque em <b>Compartilhar</b> (□↑) e depois em <b>Adicionar à Tela de Início</b>.</p></details>`
+    : `<button type="button" class="btn sm inst-b" data-inst ${pwaEvt ? '' : 'hidden'}>📲 Instalar no celular</button>`;
+}
+function ligaInstalar(r) {
+  const b = r.querySelector('[data-inst]'); if (!b) return;
+  b.onclick = async () => { if (!pwaEvt) return toast('No menu do navegador (⋮), toque em "Instalar app" ou "Adicionar à tela inicial".'); pwaEvt.prompt(); try { await pwaEvt.userChoice; } catch (e) { /* ok */ } pwaEvt = null; b.hidden = true; };
+}
 /* ---- link único: revenda + matrícula ---- */
 async function telaConsulta(erro, ant) {
   let salvo = null; try { salvo = JSON.parse(localStorage.getItem('gef_minha') || 'null'); } catch (e) { salvo = null; }
@@ -2771,6 +2890,7 @@ async function telaConsulta(erro, ant) {
       <label class="f"><span>Sua matrícula</span><input name="mat" inputmode="numeric" autocomplete="off" placeholder="Ex.: 131" value="${salvo ? esc(salvo.matricula) : ''}" required></label>
       <button class="btn pr" type="submit" style="padding:14px;font-size:16px">Ver minha escala</button>
       <p class="hint" style="margin:0;text-align:center">A matrícula está no seu contracheque. Dúvidas? Fale com seu supervisor.</p>
+      <div style="text-align:center">${botaoInstalar()}</div>
     </form></div></div>`;
   root.querySelector('#fc').onsubmit = ev => {
     ev.preventDefault(); const f = ev.target;
@@ -2778,6 +2898,7 @@ async function telaConsulta(erro, ant) {
     try { localStorage.setItem('gef_minha', JSON.stringify(p)); } catch (e) { /* sem armazenamento */ }
     telaMinha(p, true);
   };
+  ligaInstalar(root);
 }
 async function telaMinha(tk, porMatricula) {
   root.innerHTML = '<div class="mn"><div class="mn-c" style="text-align:center;padding:40px 16px"><span class="spin"></span><p class="hint">Carregando sua escala…</p></div></div>';
@@ -2834,7 +2955,7 @@ async function telaMinha(tk, porMatricula) {
     const dias = diasDoMes(ym), DD = dias.map(d => [d, dEf(D.escala, d, D.ferias, D.feriados, aj)]);
     const n = k => DD.filter(x => x[1].tipo === k).length, hoj = dEf(D.escala, hj, D.ferias, D.feriados, aj);
     const pv = ym > hj.slice(0, 7) ? isoMaisDias(ym + '-01', -1).slice(0, 7) : '', nx = isoMaisDias(dias[dias.length - 1], 1).slice(0, 7), podeNx = nx <= isoMaisDias(hj, 120).slice(0, 7);
-    root.innerHTML = `<div class="mn"><header class="mn-h"><span class="logo">R</span><div><small>Minha escala · ${esc(D.empresa || 'Revalle')}</small><b>${esc(D.nome)}</b><small>${esc(D.funcao)} · ${esc(D.revenda)}</small></div>${porMatricula ? '<button type="button" class="btn sm" data-sair style="margin-left:auto">Trocar</button>' : ''}</header>
+    root.innerHTML = `<div class="mn"><header class="mn-h"><span class="logo">R</span><div><small>Minha escala · ${esc(D.empresa || 'Revalle')}</small><b>${esc(D.nome)}</b><small>${esc(D.funcao)} · ${esc(D.revenda)}</small></div>${porMatricula ? '<button type="button" class="btn sm" data-sair style="margin-left:auto">Trocar</button>' : ''}</header>${porMatricula ? `<div class="inst-w">${botaoInstalar()}</div>` : ''}
       <div class="mn-c"><div class="mn-hoje ${hoj.tipo === 'T' ? 't' : hoj.tipo === 'FER' ? 'v' : hoj.tipo === 'F' ? 'f' : 'n'}"><small>Hoje, ${dataBr(hj).slice(0, 5)}</small><b>${hoj.tipo === 'T' ? esc(hoj.ent) + ' às ' + esc(hoj.sai) : hoj.tipo === 'FER' ? 'Férias' : hoj.tipo === 'F' ? 'Folga' : hoj.antes ? 'Escala começa em ' + dataBr(hoj.antes).slice(0, 5) : 'Sem escala definida'}</b>${hoj.feriado ? `<small>Feriado: ${esc(hoj.feriado)}</small>` : ''}</div>
         <div class="mn-nav"><button type="button" class="btn sm" data-m="${pv}" ${pv ? '' : 'disabled'} aria-label="Mês anterior">‹</button><b>${nomeMes(ym)}</b><button type="button" class="btn sm" data-m="${nx}" ${podeNx ? '' : 'disabled'} aria-label="Próximo mês">›</button></div>
         <div class="mn-res"><span><b>${n('T')}</b> ${n('T') === 1 ? 'dia' : 'dias'} de trabalho</span><span><b>${n('F')}</b> ${n('F') === 1 ? 'folga' : 'folgas'}</span>${n('FER') ? `<span><b>${n('FER')}</b> ${n('FER') === 1 ? 'dia' : 'dias'} de férias</span>` : ''}</div>
@@ -2843,6 +2964,7 @@ async function telaMinha(tk, porMatricula) {
         ${modo === 'cal' ? calendario(dias, DD) : `<div class="mn-l">${linhas(DD.filter(x => ym !== hj.slice(0, 7) || x[0] >= isoMaisDias(hj, -3)))}</div>`}
         <p class="hint" style="text-align:center;margin:14px 0 4px">A escala pode mudar. Abra este link sempre que precisar conferir.<br>Dúvidas? Fale com seu supervisor.</p></div></div>`;
     root.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { if (b.dataset.m) { ym = b.dataset.m; desenha(); window.scrollTo(0, 0); } }; });
+    ligaInstalar(root);
     const sai = root.querySelector('[data-sair]'); if (sai) sai.onclick = () => { try { localStorage.removeItem('gef_minha'); } catch (e) { /* nada */ } telaConsulta(); };
     root.querySelectorAll('[data-mv]').forEach(b => { b.onclick = () => { modo = b.dataset.mv; try { localStorage.setItem('gef_minha_modo', modo); } catch (e) { /* sem armazenamento */ } desenha(); }; });
     root.querySelectorAll('[data-md]').forEach(b => { b.onclick = () => { sel = b.dataset.md; desenha(); }; });
@@ -2854,7 +2976,7 @@ async function telaMinha(tk, porMatricula) {
 (async function iniciar() {
   const lk = new URLSearchParams(location.search).get('e');
   if (lk) { document.title = 'Minha escala · Revalle'; return telaMinha(lk); }
-  if (new URLSearchParams(location.search).has('minha')) { document.title = 'Minha escala · Revalle'; return telaConsulta(); }
+  if (new URLSearchParams(location.search).has('minha')) { document.title = 'Minha escala · Revalle'; pwaMinha(); return telaConsulta(); }
   document.title = 'GEF - Gestão de Férias e Escala';
   const t = ls.get('tk');
   if (t) { S.token = t; try { await carregar(); return; } catch (e) { S.token = null; ls.set('tk', null); } }

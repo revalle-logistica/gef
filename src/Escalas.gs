@@ -218,6 +218,56 @@ function salvarLote_(u, d) {
   });
 }
 
+/**
+ * Janela aberta: confirma a escala atual para o próximo ciclo, sem alterar (conta como revisada).
+ * Se já existe período começando no ciclo, só marca a revisão; senão cria o período a partir do início do ciclo com os mesmos dias.
+ */
+function confirmarCiclo_(u, d) {
+  const mats = (d.matriculas || []).map(String);
+  if (!mats.length) throw new Error('Selecione ao menos um colaborador.');
+  return comLock_(function () {
+    const cfg = cfg_(), h = hoje_(), j = janelaEscala(h, cfg);
+    if (!j.aberta && u.perfil !== 'ADMIN') throw new Error('A janela de revisão não está aberta agora.');
+    const ini = j.prox.ini, cols = {}, todas = ler_('Escalas'), res = { salvos: 0, falhas: [], ciclo: j.prox.nome };
+    ler_('Colaboradores').forEach(function (c) { cols[c.matricula] = c; });
+    mats.forEach(function (m) {
+      const c = cols[m];
+      if (!c || c.ativo === 'N' || !podeVer_(u, c)) { res.falhas.push({ matricula: m, nome: c ? c.nome : m, motivo: 'Sem acesso ou inativo.' }); return; }
+      const tv = travaEscala_(u, c, [ini], todas, cfg);
+      if (tv) { res.falhas.push({ matricula: m, nome: c.nome, motivo: tv }); return; }
+      const cov = todas.filter(function (r) { return r.matricula === m && r.vigencia <= ini && (!r.ate || r.ate >= ini); })[0];
+      if (!cov) { res.falhas.push({ matricula: m, nome: c.nome, motivo: 'Sem escala para repetir: monte a escala.' }); return; }
+      if (cov.vigencia === ini) { cov.atualizadoPor = u.nome; cov.atualizadoEm = agora_(); res.salvos++; log_(u, m, 'confirmou escala sem alteração', j.prox.nome); return; }
+      const r = gravaEscala_(u, c, { vigencia: ini, ate: cov.ate || '', dias: parse_(cov.dias, []) }, cfg, todas, '');
+      if (r.gravou) { res.salvos++; log_(u, m, 'confirmou escala sem alteração', j.prox.nome + ' · período a partir de ' + ini); }
+      else res.falhas.push({ matricula: m, nome: c.nome, motivo: r.val.msgs.filter(function (x) { return x.nivel === 'erro'; }).map(function (x) { return x.texto; }).join(' ') });
+    });
+    gravarTudo_('Escalas', todas);
+    if (mats.length > 1) log_(u, '', 'confirmou escala sem alteração (lote)', j.prox.nome + ' · ' + res.salvos + ' confirmados · ' + res.falhas.length + ' não');
+    return res;
+  });
+}
+/** Cobertura mínima por revenda + turno + função. d.regras = [{revenda, turno, funcao, min}] */
+function salvarCobertura_(u, d) {
+  if (u.perfil !== 'ADMIN' && u.perfil !== 'SUPERVISOR') throw new Error('Só administrador ou supervisor.');
+  const regras = (d.regras || []).map(function (r) { return { revenda: String(r.revenda || '').trim(), turno: String(r.turno || '').trim(), funcao: String(r.funcao || '').trim(), min: Math.max(1, Math.min(99, parseInt(r.min, 10) || 1)) }; })
+    .filter(function (r) { return r.revenda && r.funcao; });
+  return comLock_(function () {
+    const cfgL = ler_('Config'), l = cfgL.filter(function (x) { return x.chave === 'COBERTURA_MIN'; })[0], v = JSON.stringify(regras);
+    if (l) { l.valor = v; gravarLinha_('Config', l); } else gravarLinha_('Config', { chave: 'COBERTURA_MIN', valor: v, descricao: 'Cobertura mínima por turno e função' });
+    log_(u, '', 'alterou cobertura mínima', regras.length + ' regras');
+    return { regras: regras };
+  });
+}
+/** Histórico de alterações de um colaborador (mais recente primeiro). */
+function historicoColab_(u, d) {
+  const c = achaColab_(u, d.matricula), us = {};
+  ler_('Usuarios').forEach(function (x) { us[String(x.login).toLowerCase()] = x.nome; });
+  return { itens: ler_('Historico').filter(function (h) { return h.matricula === c.matricula; })
+    .sort(function (a, b) { return a.quando < b.quando ? 1 : -1; }).slice(0, 60)
+    .map(function (h) { return { quando: h.quando, quem: us[String(h.usuario).toLowerCase()] || h.usuario || 'sistema', acao: h.acao, detalhe: h.detalhe }; }) };
+}
+
 /** Marca/desmarca o colaborador como teleatendimento (6h/dia). */
 function setTele_(u, d) {
   return comLock_(function () {

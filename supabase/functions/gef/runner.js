@@ -39,6 +39,7 @@ export function criarRunner({ CODE, ABAS_DE_FORA = ['Historico'], crypto, XLSX, 
     const sujas = new Set(), historico = [], cacheMud = {}, propsMud = {}, emails = [];
     const __DB = {
       ler(n) {
+        if (n === 'Historico' && estado.historico) return estado.historico.map((h) => ({ quando: String(h.quando || ''), usuario: String(h.usuario || ''), matricula: String(h.matricula || ''), acao: String(h.acao || ''), detalhe: String(h.detalhe || '') }));
         if (ABAS_DE_FORA.includes(n)) return [];
         const h = ABAS[n]; const L = estado.abas[n] || [];
         return L.map((r, i) => { const o = { _row: i + 2 }; h.forEach((k, j) => { o[k] = r[j] == null ? '' : String(r[j]); }); return o; });
@@ -114,7 +115,7 @@ export function criarRunner({ CODE, ABAS_DE_FORA = ['Historico'], crypto, XLSX, 
 }
 
 /** Ações que só leem (rodam sem trava; se por acaso gravarem algo, rodam de novo com a trava). */
-export const LEITURAS = new Set(['carregar', 'feriasDados', 'usuarios', 'minhaEscala', 'centralFeed', 'converterPlanilha']);
+export const LEITURAS = new Set(['historicoColab', 'carregar', 'feriasDados', 'usuarios', 'minhaEscala', 'centralFeed', 'converterPlanilha']);
 /** Ações que leem endereços externos (sistema de férias anterior). */
 export const COM_URLS = new Set(['sincFerias', 'feriasMigrar', 'sincFeriasAuto', '__sincAuto', 'feriasImportarDP']);
 
@@ -135,6 +136,7 @@ export async function executar(runner, banco, { token, acao, dados }, buscar, ao
   const rodar = async (b) => {
     const estado = await b.carregar();
     estado.urls = {};
+    if (acao === 'historicoColab' && b.historicoDe && dados && dados.matricula) estado.historico = await b.historicoDe(String(dados.matricula));
     if (COM_URLS.has(acao)) {
       for (const u of urlsDoSistemaFerias(estado.abas.Config)) {
         try { estado.urls[u] = await buscar(u); } catch (e) { /* o próprio código mostra o erro */ }

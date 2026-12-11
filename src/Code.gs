@@ -51,6 +51,7 @@ const CFG_PADRAO = [
   ['TRAVA_ESCALA', 'S', 'Escala em ciclos de 2 meses (dez–jan, fev–mar…): o supervisor só altera o próximo ciclo, do dia 1 ao dia-limite do último mês do ciclo atual (S/N)'],
   ['TRAVA_CICLO_INICIO', '2027-03', 'Mês em que começam os ciclos de 2 meses da escala (antes disso, o primeiro bloco já fechado)'],
   ['TRAVA_ESCALA_DIA', '10', 'Dia-limite do mês para alterar a escala do próximo ciclo'],
+  ['COBERTURA_MIN', '[]', 'Cobertura mínima por turno e função (editada no Painel)'],
   ['ESCALA_PEDIDOS', '[]', 'Pedidos dos supervisores para liberar a alteração da escala fora da janela'],
   ['ESCALA_LIBERACOES', '{}', 'Colaboradores liberados pelo administrador/DP para alterar a escala fora da janela (por matrícula, com data final)'],
   ['PRAZO_DIA_MES', '', 'Todo mês, até este dia, as escalas do mês seguinte devem estar liberadas ao DP (1 a 28; vazio = sem prazo mensal)'],
@@ -153,6 +154,9 @@ function rotas_() {
   replicarSemana: { f: replicarSemana_ },
   liberarEdicao: { f: liberarEdicao_, admin: true, dp: true },
   pedirLiberacao: { f: pedirLiberacao_ },
+  confirmarCiclo: { f: confirmarCiclo_ },
+  salvarCobertura: { f: salvarCobertura_ },
+  historicoColab: { f: historicoColab_ },
   decidirLiberacao: { f: decidirLiberacao_, admin: true, dp: true },
   removerFeriado: { f: removerFeriado_, admin: true },
   converterPlanilha: { f: converterPlanilha_, admin: true, dp: true },
@@ -278,10 +282,10 @@ function uniq_(a) { return Array.from(new Set(a.filter(String))).sort(); }
 /** Administrador vê todos; supervisor vê só os colaboradores vinculados a ele na tela Cadastro. */
 /** Administrador e DP veem todos os colaboradores. */
 /** Perfil Leitura (dado pelo Painel a quem tem conta): só consulta, nas revendas liberadas. */
-var LEITURA_OK_ = { carregar: 1, logout: 1, trocarSenha: 1, exportPdf: 1, feriasDados: 1 };
+var LEITURA_OK_ = { historicoColab: 1, carregar: 1, logout: 1, trocarSenha: 1, exportPdf: 1, feriasDados: 1 };
 function veTudo_(u) { return u.perfil === 'ADMIN' || u.perfil === 'DP'; }
 /** Ações de escala/férias/QLP que o DP não faz (ele só consulta). */
-var SO_ADMIN_SUP_ = { liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
+var SO_ADMIN_SUP_ = { confirmarCiclo: 1, liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
 function podeVer_(u, c) {
   if (veTudo_(u)) return true;
   if (u.perfil === 'ANALISTA' || u.perfil === 'LEITURA') {
