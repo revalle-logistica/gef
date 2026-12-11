@@ -828,7 +828,7 @@ function setTele_(u, d) {
 /**
  * Importa o relatório do DP já lido no navegador.
  * d.rows = [{matricula, nome, funcao, revenda, setor, departamento, situacao, admissao}]
- * INCLUI colaboradores novos e DESLIGA na hora quem já está no sistema e veio demitido no relatório.
+ * INCLUI colaboradores novos e DESLIGA quem já está no sistema, veio demitido no relatório e foi confirmado (d.desligar = matrículas).
  * Outras mudanças de quem já existe (cargo, departamento, área) vão para "Mudanças no DP".
  * A exclusão é manual, na tela Cadastro.
  */
@@ -840,7 +840,8 @@ function importar_(u, d) {
     atual.forEach(function (c) { mapa[c.matricula] = c; });
     const grupos = uniq_(rows.map(function (r) { return String(r.revenda || '').trim() + '|' + areaSetor(r.setor); }));
     const vistos = {}, res = { novos: 0, jaExistiam: 0, desligados: 0, removidos: [], demitidos: [] };
-    const quando = agora_();
+    const quando = agora_(), conf = {};
+    (d.desligar || []).forEach(function (x) { conf[String(x)] = true; });
     rows.forEach(function (r) {
       const m = String(r.matricula || '').trim();
       if (!m || !String(r.nome || '').trim() || vistos[m]) return;
@@ -848,7 +849,7 @@ function importar_(u, d) {
       if (mapa[m]) { // já importado antes: só a demissão é aplicada na hora; o resto vai para "Mudanças no DP"
         res.jaExistiam++;
         const c = mapa[m];
-        if (c.ativo !== 'N' && /demit|deslig|rescis/i.test(String(r.situacao || ''))) {
+        if (c.ativo !== 'N' && /demit|deslig|rescis/i.test(String(r.situacao || '')) && conf[m]) {
           c.ativo = 'N'; c.situacao = String(r.situacao).trim(); c.atualizadoEm = quando;
           res.demitidos.push({ matricula: m, nome: c.nome, revenda: c.revenda });
           log_(u, m, 'demitido no DP', c.situacao + ' · desligado automaticamente na importação');
