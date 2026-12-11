@@ -444,6 +444,21 @@ table.mt{border-collapse:separate;border-spacing:0;font-size:12px;min-width:100%
 .ed-r.trv .tgl .f[disabled]{opacity:.35;cursor:not-allowed}
 </style>
 
+<style>
+/* barra de ações mais limpa */
+#acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:var(--card,#fff);border:1px solid var(--ln);border-radius:14px;box-shadow:0 1px 2px rgba(12,26,51,.04)}
+#acts .btn.sm{border-radius:10px}
+.dd{position:relative}
+.dd>summary{list-style:none;cursor:pointer}
+.dd>summary::-webkit-details-marker{display:none}
+.dd .car{font-size:10px;opacity:.7;margin-left:2px}
+.dd[open]>summary{background:var(--sunk)}
+.dd-m{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:250px;background:var(--card,#fff);border:1px solid var(--ln);border-radius:14px;box-shadow:0 12px 32px rgba(12,26,51,.16);padding:6px;display:grid;gap:2px}
+.dd-t{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);padding:8px 10px 2px}
+.dd-m button{display:flex;align-items:center;gap:10px;text-align:left;border:0;background:none;padding:8px 10px;border-radius:10px;cursor:pointer;font:inherit;color:inherit}
+.dd-m button:hover{background:var(--sunk)}
+.dd-m button b{display:block;font-size:13px}.dd-m button small{display:block;font-size:11px;color:var(--mut)}
+</style>
 </head>
 <body>
   <div id="root"><div class="boot">Carregando…</div></div>
@@ -851,6 +866,7 @@ function vEscalas(m) {
     const t = e.target.closest('button, [data-chip]');
     if (!t) return;
     if (t.hasAttribute('data-verped')) return abrirPedidos(() => vEscalas(m));
+    const dd = t.closest('.dd'); if (dd && t.dataset.ac) dd.open = false;
     if (trataFiltro(t)) lista();
     else if (t.dataset.chip !== undefined) { const k = t.dataset.chip; if (k === 'tele') f.tele = f.tele ? '' : 'S'; else if (k === 'ferias' || k === 'feriado') f.ext = f.ext === k ? '' : k; else f.st = k; lista(); }
     else if (t.dataset.link) abrirLink(t.dataset.link);
@@ -896,12 +912,16 @@ function acoes() {
     <span class="sp"></span>
     ${ehAnalista() ? '<span class="hint">Para mudar uma escala, abra o colaborador e envie a proposta ao supervisor.</span>' : soLer() ? (() => { const n = a.lista.filter(pedeVisto).length; return `<button type="button" class="btn sm ${n ? 'dk' : ''}" data-ac="visto" ${n ? '' : 'disabled'} title="Some o aviso de nova/alterada">✓ Marcar como visto${n ? ' (' + n + ')' : ''}</button>`; })()
       : `<button type="button" class="btn sm dk" data-ac="lote">${ic('wand')}Horário em lote</button>${(() => { const n = a.lista.filter(podeLiberar).length; return `<button type="button" class="btn sm ${n ? 'pr' : ''}" data-ac="liberar" ${n ? '' : 'disabled'} title="Envia para o DP a escala como está agora">➜ Liberar para o DP${n ? ' (' + n + ')' : ''}</button>`; })()}`}
-    <button type="button" class="btn sm" data-ac="xls" title="Baixar em Excel">${ic('xls')}Excel</button>
-    <button type="button" class="btn sm" data-ac="pdf" title="Uma ficha em PDF por colaborador, com a semana escolhida">${ic('pdf')}Fichas da semana</button>
-    <button type="button" class="btn sm" data-ac="pdfmes" title="Uma ficha em PDF por colaborador, com o mês inteiro e o horário de cada dia">${ic('pdf')}Fichas do mês</button>
-    <button type="button" class="btn sm" data-ac="quadro" title="Quadro da semana em PDF">${ic('pdf')}Quadro da semana</button>
-    <button type="button" class="btn sm" data-ac="linkunico" title="Link único: o colaborador escolhe a revenda e informa a matrícula">${ic('copy')}Link da escala para o time</button>
-    <button type="button" class="btn sm" data-ac="quadromes" title="Quadro do mês inteiro em PDF, com o horário de cada dia">${ic('pdf')}Quadro do mês</button>`;
+    <details class="dd"><summary class="btn sm">${ic('pdf')}Baixar <span class="car">▾</span></summary><div class="dd-m">
+      <span class="dd-t">Planilha</span>
+      <button type="button" data-ac="xls">${ic('xls')}<span><b>Excel</b><small>Escalas da lista</small></span></button>
+      <span class="dd-t">Por colaborador (PDF)</span>
+      <button type="button" data-ac="pdf">${ic('pdf')}<span><b>Fichas da semana</b><small>Uma ficha por pessoa</small></span></button>
+      <button type="button" data-ac="pdfmes">${ic('pdf')}<span><b>Fichas do mês</b><small>Mês inteiro, dia a dia</small></span></button>
+      <span class="dd-t">Quadro da equipe (PDF)</span>
+      <button type="button" data-ac="quadro">${ic('pdf')}<span><b>Quadro da semana</b><small>Todos numa folha</small></span></button>
+      <button type="button" data-ac="quadromes">${ic('pdf')}<span><b>Quadro do mês</b><small>Horário de cada dia</small></span></button>
+    </div></details>`;
 }
 function semana(e) {
   return `<div class="wk">${ORDEM_SEMANA.map(i => {
@@ -1008,6 +1028,7 @@ function abrirPedidos(depois) {
 }
 const hTxt = m => Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '');
 const teleDiaTxt = () => hTxt(horasCfgMin(S.cfg.TELE_DIARIO, 432));
+document.addEventListener('click', e => document.querySelectorAll('details.dd[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 const pzMin = () => +S.cfg.TELE_PAUSA_MIN || 10;
 /** hh:mm + minutos (vira o dia se passar de 24h); '' se o início estiver vazio. */
 function fimHm(ini, min) { const m = hmParaMin(ini); if (m == null) return ''; const f = (m + (+min || 0)) % 1440; return String(Math.floor(f / 60)).padStart(2, '0') + ':' + String(f % 60).padStart(2, '0'); }

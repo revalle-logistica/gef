@@ -433,3 +433,19 @@ table.mt{border-collapse:separate;border-spacing:0;font-size:12px;min-width:100%
 .fx-solp{max-width:300px}
 .ed-r.trv .tgl .f[disabled]{opacity:.35;cursor:not-allowed}
 </style>
+
+<style>
+/* barra de ações mais limpa */
+#acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:var(--card,#fff);border:1px solid var(--ln);border-radius:14px;box-shadow:0 1px 2px rgba(12,26,51,.04)}
+#acts .btn.sm{border-radius:10px}
+.dd{position:relative}
+.dd>summary{list-style:none;cursor:pointer}
+.dd>summary::-webkit-details-marker{display:none}
+.dd .car{font-size:10px;opacity:.7;margin-left:2px}
+.dd[open]>summary{background:var(--sunk)}
+.dd-m{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:250px;background:var(--card,#fff);border:1px solid var(--ln);border-radius:14px;box-shadow:0 12px 32px rgba(12,26,51,.16);padding:6px;display:grid;gap:2px}
+.dd-t{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);padding:8px 10px 2px}
+.dd-m button{display:flex;align-items:center;gap:10px;text-align:left;border:0;background:none;padding:8px 10px;border-radius:10px;cursor:pointer;font:inherit;color:inherit}
+.dd-m button:hover{background:var(--sunk)}
+.dd-m button b{display:block;font-size:13px}.dd-m button small{display:block;font-size:11px;color:var(--mut)}
+</style>
