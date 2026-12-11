@@ -54,6 +54,9 @@ async function vistoDP(lista) {
 }
 const st = c => c.val ? c.val.status : 'SEM';
 const IC = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  out: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   edit: '<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -194,13 +197,25 @@ function render() {
     .concat(adm || dp ? [['importar', 'up', 'Importar DP']] : []).concat(adm ? [['usuarios', 'key', 'Usuários']] : [])
     .concat([['regras', 'shield', 'Regras']]);
   if (!tabs.some(t => t[0] === S.view)) S.view = 'escalas';
-  root.innerHTML = `<header class="top"><div class="top-in"><span class="logo">R</span>
-    <div class="br"><b>GEF · Gestão de Férias e Escala</b><small>${esc(S.cfg.EMPRESA || 'Revalle')}</small></div>
-    <nav class="nav">${tabs.map(([k, i, t]) => `<button type="button" data-v="${k}" aria-current="${S.view === k}">${ic(i)}${t}${k === 'usuarios' && S.pend ? `<em>${S.pend}</em>` : ''}${k === 'cadastro' && nPendCad() ? `<em>${nPendCad()}</em>` : ''}${k === 'propostas' && propsPend().length ? `<em>${propsPend().length}</em>` : ''}</button>`).join('')}</nav>
-    <div class="usr"><span>${esc(S.user.nome.split(' ')[0])}${adm ? ' · admin' : dp ? ' · DP' : an ? ' · analista' : le ? ' · leitura' : ''}</span>
-      <button class="btn sm" type="button" data-a="senha" title="Trocar senha" aria-label="Trocar senha">${ic('key')}</button>
-      <button class="btn sm" type="button" data-a="sair">Sair</button></div></div></header><main id="main"></main>`;
-  root.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { S.view = b.dataset.v; render(); }; });
+  const badge = k => k === 'usuarios' && S.pend ? `<em>${S.pend}</em>` : k === 'cadastro' && nPendCad() ? `<em>${nPendCad()}</em>` : k === 'propostas' && propsPend().length ? `<em>${propsPend().length}</em>` : '';
+  const grupos = [['Escala', ['painel', 'resumo', 'escalas', 'mes', 'qlp']], ['Férias', ['ferias', 'choques']], ['Gestão', ['cadastro', 'propostas', 'importar', 'usuarios', 'regras']]];
+  const tab = k => tabs.find(t => t[0] === k), atual = tab(S.view) || tabs[0];
+  const papel = adm ? 'Administrador' : dp ? 'DP' : an ? 'Analista' : le ? 'Leitura' : 'Supervisor';
+  const ini = S.user.nome.split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+  root.innerHTML = `<div class="app">
+    <aside class="side" id="side">
+      <div class="side-br"><span class="logo">R</span><div><b>GEF</b><small>Gestão de Férias e Escala</small></div></div>
+      <nav class="side-nav">${grupos.map(([g, ks]) => { const it = ks.map(tab).filter(Boolean); return it.length ? `<div class="side-g"><span>${g}</span>${it.map(([k, i, t]) => `<button type="button" data-v="${k}" aria-current="${S.view === k}">${ic(i)}<span>${t}</span>${badge(k)}</button>`).join('')}</div>` : ''; }).join('')}</nav>
+      <div class="side-u"><span class="av">${esc(ini)}</span><div><b>${esc(S.user.nome.split(' ')[0])}</b><small>${papel} · ${esc(S.cfg.EMPRESA || 'Revalle')}</small></div>
+        <button type="button" class="ib" data-a="senha" title="Trocar senha" aria-label="Trocar senha">${ic('key')}</button><button type="button" class="ib" data-a="sair" title="Sair" aria-label="Sair">${ic('out')}</button></div>
+    </aside><div class="scrim" id="scrim"></div>
+    <div class="ct"><header class="tb"><button type="button" class="ib mnu" data-a="menu" aria-label="Abrir menu">${ic('menu')}</button>
+      <div class="tb-t"><small>GEF · ${esc(S.cfg.EMPRESA || 'Revalle')}</small><h1>${ic(atual[1])}${atual[2]}</h1></div></header>
+      <main id="main"></main></div></div>`;
+  const abre = v => document.body.classList.toggle('menu-on', v);
+  root.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { S.view = b.dataset.v; abre(false); render(); window.scrollTo(0, 0); }; });
+  root.querySelector('[data-a=menu]').onclick = () => abre(true);
+  root.querySelector('#scrim').onclick = () => abre(false);
   root.querySelector('[data-a=sair]').onclick = sair;
   root.querySelector('[data-a=senha]').onclick = modalSenha;
   ({ escalas: vEscalas, qlp: vQlp, mes: vMes, ferias: vFeriasSis, painel: vPainel, relacao: vRelacao, choques: vChoques, cadastro: vCadastro, importar: vImportar, usuarios: vUsuarios, regras: vRegras, propostas: vPropostas, resumo: vResumo })[S.view]($('#main'));
@@ -2146,7 +2161,7 @@ function vRegras(m) {
     ['Limite semanal hoje', minParaHm(P.semanal), `De ${dataBr(inicioEscala(c))} até ${dataBr(c.DATA_40H)}: ${c.LIMITE_SEMANAL_TRANSICAO}h. Depois: ${c.LIMITE_SEMANAL_FINAL}h.`],
     ['Máximo por dia', minParaHm(P.diario), `Na transição, até ${minParaHm(minutosCfg(c.DIARIO_MAX_TRANSICAO))}. Depois: ${minParaHm(minutosCfg(c.DIARIO_MAX_FINAL))}.`],
     ['Motorista e ajudante de entrega', minParaHm(minutosCfg(c.DIARIO_MAX_ENTREGA)), 'Jornada diária máxima para motoristas e ajudantes do setor Entrega.'],
-    ['Intervalo', '1h a 2h', 'Acima de 6h de trabalho; 15 min entre 4h e 6h (CLT, art. 71).'],
+    ['Intervalo', (+c.INTERVALO_MINIMO || 60) < 60 ? `${+c.INTERVALO_MINIMO} min a 2h` : '1h a 2h', (+c.INTERVALO_MINIMO || 60) < 60 ? 'Acima de 6h de trabalho, mínimo reduzido pelo acordo coletivo (CLT, art. 611-A, III); 15 min entre 4h e 6h.' : 'Acima de 6h de trabalho; 15 min entre 4h e 6h (CLT, art. 71).'],
     ['Entre jornadas', '11h', 'Descanso mínimo entre o fim de um dia e o início do outro (CLT, art. 66).'],
     ['Descanso semanal', '35h', '24h de folga + 11h, seguidas, ao menos uma vez na semana.'],
     ['Teleatendimento', `${teleDiaTxt()}/dia`, `Até ${hTxt(horasCfgMin(c.TELE_SEMANAL, 2160))} na semana (Portaria MTE 2.141/2026, com acordo ou convenção coletiva), com as pausas da NR-17 (Anexo II).`]
