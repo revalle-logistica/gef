@@ -556,6 +556,9 @@ function abrirPedidos(depois) {
 }
 const hTxt = m => Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '');
 const teleDiaTxt = () => hTxt(horasCfgMin(S.cfg.TELE_DIARIO, 432));
+const pzMin = () => +S.cfg.TELE_PAUSA_MIN || 10;
+/** hh:mm + minutos (vira o dia se passar de 24h); '' se o início estiver vazio. */
+function fimHm(ini, min) { const m = hmParaMin(ini); if (m == null) return ''; const f = (m + (+min || 0)) % 1440; return String(Math.floor(f / 60)).padStart(2, '0') + ':' + String(f % 60).padStart(2, '0'); }
 function vigPadrao() { const h = hoje(), i = inicioEscala(S.cfg) || h; return h > i ? h : i; }
 function escalaPadrao() { return { vigencia: vigPadrao(), dias: semanaModelo(5, S.cfg.PADRAO_ENTRADA, S.cfg.PADRAO_SAIDA, S.cfg.PADRAO_INTERVALO) }; }
 function horasDia(d) { const c = calcDia(d); return c ? minParaHm(c.liquido) : '–'; }
@@ -597,7 +600,8 @@ function linhaEd(i) {
       <input type="time" data-k="sai" value="${esc(d.sai || '')}" aria-label="Saída">
       ${campoInt('data-k="int"', d.int)}
       <span class="hh" data-hh>${horasDia(d)}</span>
-      ${S.ed.tele ? `<div class="ed-pz">Intervalo às <input type="time" data-k="intIni" value="${esc(d.intIni || '')}" aria-label="Início do intervalo"> <span class="hint">(${+d.int || 0} min, não conta na jornada)</span> · Pausas de ${+S.cfg.TELE_PAUSA_MIN || 10} min <span class="hint">(contam na jornada)</span> às <input type="time" data-k="p1" value="${esc(d.p1 || '')}" aria-label="1ª pausa"> e <input type="time" data-k="p2" value="${esc(d.p2 || '')}" aria-label="2ª pausa"></div>` : ''}` : '<span class="fz">FOLGA</span><span class="hh"></span>'}</div>`;
+      ${S.ed.tele ? `<div class="ed-pz">Intervalo das <input type="time" data-k="intIni" value="${esc(d.intIni || '')}" aria-label="Início do intervalo"> às <input type="time" data-k="intFim" value="${esc(fimHm(d.intIni, d.int))}" aria-label="Fim do intervalo"> <span class="hint">(não conta na jornada)</span>
+        · Pausas de ${pzMin()} min <span class="hint">(contam na jornada)</span>: <input type="time" data-k="p1" value="${esc(d.p1 || '')}" aria-label="1ª pausa"><span class="hint" data-pf="p1">${d.p1 ? 'até ' + fimHm(d.p1, pzMin()) : ''}</span> e <input type="time" data-k="p2" value="${esc(d.p2 || '')}" aria-label="2ª pausa"><span class="hint" data-pf="p2">${d.p2 ? 'até ' + fimHm(d.p2, pzMin()) : ''}</span></div>` : ''}` : '<span class="fz">FOLGA</span><span class="hh"></span>'}</div>`;
 }
 function desenhaEditor() {
   const { c, e } = S.ed;
@@ -631,7 +635,16 @@ function desenhaEditor() {
   box.addEventListener('input', ev => {
     const k = ev.target.dataset.k; if (!k) return;
     const r = ev.target.closest('[data-i]'), i = +r.dataset.i;
-    if (k === 'int') { const v = leInt(ev.target); if (v == null) return; S.ed.e.dias[i].int = v; } else S.ed.e.dias[i][k] = ev.target.value;
+    const D = S.ed.e.dias[i];
+    if (k === 'int') { const v = leInt(ev.target); if (v == null) return; D.int = v; const f = r.querySelector('[data-k=intFim]'); if (f && D.intIni) f.value = fimHm(D.intIni, v); }
+    else if (k === 'intFim') {
+      const a = hmParaMin(D.intIni), b = hmParaMin(ev.target.value); if (a == null || b == null) return;
+      D.int = (b - a + 1440) % 1440; const ii = r.querySelector('[data-k=int]'); if (ii) ii.value = intTxt(D.int);
+    } else {
+      D[k] = ev.target.value;
+      if (k === 'intIni') { const f = r.querySelector('[data-k=intFim]'); if (f) f.value = fimHm(D.intIni, D.int); }
+      if (k === 'p1' || k === 'p2') { const sp = r.querySelector(`[data-pf=${k}]`); if (sp) sp.textContent = D[k] ? 'até ' + fimHm(D[k], pzMin()) : ''; }
+    }
     S.ed.sujo = true;
     r.querySelector('[data-hh]').textContent = horasDia(S.ed.e.dias[i]); atualizaVal(); periodosEd();
   });
