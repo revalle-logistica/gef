@@ -545,15 +545,15 @@ body{font-family:var(--fb);-webkit-font-smoothing:antialiased}
 h1,h2,h3,.tb-t h1,.card-h h3{font-family:var(--fd);font-weight:700;letter-spacing:0}
 .rv-pad{background:#253876 url(https://revalle-logistica.github.io/gef/rv-padrao.png) center/auto 100% repeat}
 /* marca */
-.logo{background:#0035C4 url(https://revalle-logistica.github.io/gef/logo-180.png) center/cover no-repeat !important;border-radius:12px}
+.logo{background:#253876 url(https://revalle-logistica.github.io/gef/logo-180.png) center/cover no-repeat !important;border-radius:12px}
 .rv-mk{display:block;height:30px;width:auto}
 /* menu lateral */
 .side{background:#253876 url(https://revalle-logistica.github.io/gef/rv-padrao.png) left top/auto 140px repeat;color:#DCE4F5}
 .side::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(37,56,118,.55),rgba(26,42,94,.92) 40%);pointer-events:none}
 .side>*{position:relative}
-.side-br{border-bottom:1px solid rgba(255,255,255,.14);padding:6px 6px 16px;gap:12px;align-items:flex-end}
-.side-br .logo{display:none}
-.side-br b{font:700 13px var(--fd);letter-spacing:.06em;color:var(--ouro);margin-top:6px}.side-br small{opacity:.85;color:#fff}
+.side-br{border-bottom:1px solid rgba(255,255,255,.14);padding:6px 6px 16px;gap:12px 10px;align-items:center}
+.side-br{flex-wrap:wrap}.side-br .logo{width:40px;height:40px;border-radius:11px;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.side-br b{font:700 16px var(--fd);color:#fff;letter-spacing:.02em}.side-br small{opacity:.85;color:#fff}
 .side-g>span{opacity:.65;color:#fff}
 .side-g button{border-radius:12px;font-weight:600}
 .side-g button:hover{background:rgba(255,255,255,.12)}
@@ -584,9 +584,11 @@ input:focus,select:focus,textarea:focus{border-color:#0035C4;box-shadow:0 0 0 3p
 .lg::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,rgba(0,53,196,.55),rgba(26,42,94,.9) 70%)}
 .lg>*{position:relative}
 .lg-c{border-radius:24px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
-.lg-h{flex-direction:column;align-items:flex-start;gap:6px;padding:26px 26px 14px}
-.lg-h .logo{display:none}
-.lg-h b{font:700 20px var(--fd);color:#253876}
+.lg-h{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:14px;padding:24px 26px 16px}
+.lg-h .rv-mk{grid-column:1/-1;height:26px;margin-bottom:4px}
+.lg-h .logo{display:block;width:60px;height:60px;border-radius:16px;box-shadow:0 6px 16px rgba(37,56,118,.25)}
+.lg-h b{font:700 15px/1.25 var(--fb);color:#253876;letter-spacing:0}
+.lg-h small{font-size:12.5px;color:var(--mut)}
 .lg-t button[aria-pressed=true]{color:#0035C4}
 /* topo da consulta / Minha escala */
 .top{background:#253876 url(https://revalle-logistica.github.io/gef/rv-padrao.png) center/auto 100% repeat;position:sticky}
@@ -1089,7 +1091,7 @@ function telaLogin(msg, aba) {
   aba = aba || 'in';
   const up = aba === 'up';
   root.innerHTML = `<div class="lg"><div class="lg-c">
-    <div class="lg-h"><span class="logo">R</span><img class="rv-mk" src="https://revalle-logistica.github.io/gef/rv-logo.png" alt="Revalle"><div><b>GEF</b><small>Gestão de Férias e Escala · Revalle</small></div></div>
+    <div class="lg-h"><img class="rv-mk" src="https://revalle-logistica.github.io/gef/rv-logo.png" alt="Revalle"><span class="logo">GEF</span><div><b>Gestão de Férias e Escala</b><small>Entre com seu e-mail e senha</small></div></div>
     <div class="lg-t"><button type="button" data-aba="in" aria-pressed="${!up}">Entrar</button><button type="button" data-aba="up" aria-pressed="${up}">Criar acesso</button></div>
     <form class="lg-f" id="lgf" novalidate>
       <div id="lgmsg">${msg ? `<div class="msgbox ${msg.ok ? 'ok' : 'er'}">${esc(msg.t)}</div>` : ''}</div>
@@ -1181,7 +1183,7 @@ function render() {
   const ini = S.user.nome.split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
   root.innerHTML = `<div class="app">
     <aside class="side" id="side">
-      <div class="side-br"><span class="logo">R</span><div><img class="rv-mk" src="https://revalle-logistica.github.io/gef/rv-logo-branco.png" alt="Revalle"><b>GEF</b><small>Gestão de Férias e Escala</small></div></div>
+      <div class="side-br"><img class="rv-mk" src="https://revalle-logistica.github.io/gef/rv-logo-branco.png" alt="Revalle" style="flex-basis:100%;height:28px;object-fit:contain;object-position:left"><span class="logo">GEF</span><div><b>GEF</b><small>Gestão de Férias e Escala</small></div></div>
       <nav class="side-nav">${grupos.map(([g, ks]) => { const it = ks.map(tab).filter(Boolean); return it.length ? `<div class="side-g"><span>${g}</span>${it.map(([k, i, t]) => `<button type="button" data-v="${k}" aria-current="${S.view === k}">${ic(i)}<span>${t}</span>${badge(k)}</button>`).join('')}</div>` : ''; }).join('')}</nav>
       <div class="side-u"><span class="av">${esc(ini)}</span><div><b>${esc(S.user.nome.split(' ')[0])}</b><small>${papel} · ${esc(S.cfg.EMPRESA || 'Revalle')}</small></div>
         <button type="button" class="ib" data-a="senha" title="Trocar senha" aria-label="Trocar senha">${ic('key')}</button><button type="button" class="ib" data-a="sair" title="Sair" aria-label="Sair">${ic('out')}</button></div>
