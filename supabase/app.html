@@ -600,6 +600,7 @@ input:focus,select:focus,textarea:focus{border-color:#0035C4;box-shadow:0 0 0 3p
 .mn-h>*{position:relative}.mn-h b{font-weight:700}.mn-h .logo{box-shadow:0 0 0 2px rgba(255,255,255,.8)}
 .mn-hoje{border-radius:16px}.mn-hoje b{font-weight:700}
 .mn-cal .mc{border-radius:12px}
+button.kpi{font:inherit;text-align:left;cursor:pointer;width:100%;transition:transform .12s,box-shadow .12s}button.kpi:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(37,56,118,.14)}button.kpi em{display:block;font-style:normal;font-size:12px;font-weight:700;color:#0035C4;margin-top:6px;opacity:.85}
 </style>
 
 </head>
@@ -2489,11 +2490,11 @@ function vPainel(m) {
   m.innerHTML = `<section class="card">${barraSemana()}<div class="fx">${cascataHtml(P, colsEsc(), { n: L.length })}</div></section>
     ${!ehAnalista() ? (() => { const LP = soLer() ? S.cols.filter(c => passaH(P, c)) : L; return LP.length ? cardProntidao(LP) : ''; })() : ''}
     <div class="kpis">
-      <div class="kpi"><span>Colaboradores</span><b>${tot}</b><small>${pc(k.OK + k.ALERTA)}% com escala válida</small></div>
-      <div class="kpi OK"><span>Dentro das regras</span><b>${k.OK}</b><small>${pc(k.OK)}%</small></div>
-      <div class="kpi ALERTA"><span>Com alerta</span><b>${k.ALERTA}</b><small>${pc(k.ALERTA)}%</small></div>
-      <div class="kpi ERRO"><span>Com erro</span><b>${k.ERRO}</b><small>${pc(k.ERRO)}%</small></div>
-      <div class="kpi SEM"><span>Sem escala</span><b>${k.SEM}</b><small>${pc(k.SEM)}%</small></div></div>
+      <button type="button" class="kpi" data-kst="" title="Ver a lista"><span>Colaboradores</span><b>${tot}</b><small>${pc(k.OK + k.ALERTA)}% com escala válida</small><em>Ver lista ›</em></button>
+      <button type="button" class="kpi OK" data-kst="OK" title="Ver quem está dentro das regras"><span>Dentro das regras</span><b>${k.OK}</b><small>${pc(k.OK)}%</small><em>Ver lista ›</em></button>
+      <button type="button" class="kpi ALERTA" data-kst="ALERTA" title="Ver quem está com alerta"><span>Com alerta</span><b>${k.ALERTA}</b><small>${pc(k.ALERTA)}%</small><em>Ver lista ›</em></button>
+      <button type="button" class="kpi ERRO" data-kst="ERRO" title="Ver quem está com erro"><span>Com erro</span><b>${k.ERRO}</b><small>${pc(k.ERRO)}%</small><em>Ver lista ›</em></button>
+      <button type="button" class="kpi SEM" data-kst="SEM" title="Ver quem está sem escala"><span>Sem escala</span><b>${k.SEM}</b><small>${pc(k.SEM)}%</small><em>Ver lista ›</em></button></div>
     ${cardCobertura(P.rev)}
     <section class="card"><div class="card-h"><h3>Andamento por ${!P.rev ? 'revenda' : !P.dep ? 'departamento' : 'função'}</h3><div class="leg"><span><span class="dot d-OK"></span> OK</span><span><span class="dot d-ALERTA"></span> Alerta</span><span><span class="dot d-ERRO"></span> Erro</span><span><span class="dot d-SEM"></span> Sem escala</span></div></div>
       <div class="card-b prg">${and.map(x => { const c = cnt(x.a), n = x.a.length; return `<div class="pr"><b title="${esc(x.g)}">${esc(x.g)}</b><div class="stk">${['OK', 'ALERTA', 'ERRO', 'SEM'].map(s => c[s] ? `<i class="${s}" style="width:${c[s] / n * 100}%" title="${ROT[s]}: ${c[s]}"></i>` : '').join('')}</div><span class="pc">${Math.round((c.OK + c.ALERTA) / n * 100)}%</span></div>`; }).join('') || '<p class="hint">Sem dados.</p>'}</div></section>
@@ -2504,6 +2505,7 @@ function vPainel(m) {
   m.onchange = e => { if (trataCascata(P, colsEsc(), e.target)) vPainel(m); };
   ligaSemana(m, () => vPainel(m));
   ligaCobertura(m, () => vPainel(m));
+  m.querySelectorAll('[data-kst]').forEach(b => { b.onclick = () => { Object.assign(S.f, { st: b.dataset.kst, tele: '', ext: '', lib: '', q: '' }); S.view = 'escalas'; render(); window.scrollTo(0, 0); }; });
   m.onclick = e => {
     const v = e.target.closest('[data-rc], [data-ac=limpaf]'); if (v && trataCascata(P, colsEsc(), v)) return vPainel(m);
     const ps = e.target.closest('[data-prazosalva]');
