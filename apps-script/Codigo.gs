@@ -2823,7 +2823,36 @@ function validarEscala(esc, ctx) {
       else if (gap < 660) add('erro', 'Entre ' + DIAS_SEMANA[a.dia] + ' e ' + DIAS_SEMANA[prox.dia] + ' há só ' + minParaHm(gap) + ' de descanso. O mínimo é 11h (CLT, art. 66).');
       if (gap > maior) maior = gap;
     }
-    if (maior < 2100) add('erro', 'Falta um descanso semanal de 35h seguidas (24h + 11h, CLT art. 67 e Súmula 110 do TST).');
+    // Cada folga precisa de 35h seguidas de descanso (24h do dia + 11h entre jornadas): vale para as 2 folgas da 5x2.
+    // A folga "pertence" ao descanso que cobre o meio-dia dela (um turno da noite que termina de manhã no dia da folga não é erro, se fecharem as 35h).
+    var erroFolga = false, vistos = {};
+    var cobre = function (m, a0, a1) { return (m >= a0 && m <= a1) || (m + 10080 >= a0 && m + 10080 <= a1) || (m - 10080 >= a0 && m - 10080 <= a1); };
+    for (var f = 0; f < 7; f++) {
+      if (dias[f] && dias[f].tipo === 'T') continue;
+      var achou = false;
+      for (var g = 0; g < blocos.length; g++) {
+        var b1 = blocos[g], b2 = blocos[(g + 1) % blocos.length];
+        var fim1 = b1.fim, ini2 = b2.ini + (g + 1 === blocos.length ? 10080 : 0);
+        if (!cobre(f * 1440 + 720, fim1, ini2)) continue;
+        achou = true;
+        if (vistos[g]) break;
+        vistos[g] = true;
+        var gp = ini2 - fim1;
+        if (gp < 2100) {
+          erroFolga = true;
+          var nf = [];
+          for (var h = 0; h < 7; h++) if ((!dias[h] || dias[h].tipo !== 'T') && cobre(h * 1440 + 720, fim1, ini2)) nf.push(DIAS_SEMANA[h].toLowerCase());
+          var volta = fim1 + 2100;
+          add('erro', 'Folga de ' + nf.join(' e ') + ': só ' + minParaHm(gp) + ' de descanso entre a saída de ' + DIAS_SEMANA[b1.dia].toLowerCase() + ' (' + minParaHm(fim1 % 1440) +
+            (Math.floor(fim1 / 1440) % 7 !== b1.dia ? ' do dia seguinte' : '') + ') e a entrada de ' + DIAS_SEMANA[b2.dia].toLowerCase() + ' (' + minParaHm(ini2 % 1440) +
+            '). Cada folga precisa de 35h seguidas (24h + 11h, CLT art. 67 e Súmula 110 do TST): a volta tem que ser a partir das ' + minParaHm(volta % 1440) +
+            ' de ' + DIAS_SEMANA[Math.floor(volta / 1440) % 7].toLowerCase() + '.');
+        }
+        break;
+      }
+      if (!achou) { erroFolga = true; add('erro', DIAS_SEMANA[f] + ' é folga, mas há trabalho no meio do dia. O dia de folga precisa ficar livre.'); }
+    }
+    if (maior < 2100 && !erroFolga) add('erro', 'Falta um descanso semanal de 35h seguidas (24h + 11h, CLT art. 67 e Súmula 110 do TST).');
   }
   bloqueiosFerias(esc, ctx.ferias, ctx.feriasAte || limiteFerias(ctx.hoje)).forEach(function (b) {
     var ruins = b.dias.filter(function (i) { return !dias[i] || dias[i].tipo !== 'T'; });
