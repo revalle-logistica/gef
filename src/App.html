@@ -1406,6 +1406,47 @@ function textoCobranca(sid, L) {
 }
 /* ---------- resumo da semana: quem trabalha e quem folga, por função ---------- */
 const RES_TXT = { T: 'Trabalho', F: 'Folga', FER: 'Férias', N: '—' };
+/** PDF do Resumo: a mesma visão da tela (pessoas x dias, por função e localidade, com quantos trabalham em cada dia). */
+async function pdfResumo(grupos, dias, mes, fer, R) {
+  const nd = dias.length, locC = c => localidadeC(c) || '—';
+  const rot = { T: 'T', F: 'F', FER: 'Fé', N: '—' };
+  const cor = { T: '#dbeafe', F: '#fde68a', FER: '#e9d5ff', N: '#f1f5f9' };
+  const cab = `<tr><th class="rq-nm">Colaborador</th>${mes ? '' : '<th class="rq-lc">Turno / local</th>'}${dias.map(d => { const ds = diaSemanaIso(d);
+    return `<th style="${fer.has(d) ? 'background:#fee2e2' : ''}">${mes ? `${+d.slice(8)}<br><span style="font-size:7px;font-weight:400">${DIAS_CURTO[ds].charAt(0)}</span>` : `${DIAS_CURTO[ds]}<br><span style="font-size:8px;font-weight:400">${ddmm(d)}${fer.has(d) ? ' · feriado' : ''}</span>`}</th>`; }).join('')}</tr>`;
+  const ncol = nd + (mes ? 1 : 2);
+  let corpo = '';
+  const linha = (c, trab) => {
+    const fe = feriasDe(c.matricula), fd = feriadosDe(c.revenda), aj = ajustesDe(c.matricula);
+    const ds = mes ? dias.map(d => diaEfetivo(c.escala, d, fe, fd, aj)) : semanaEfetiva(c.escala, S.semana, fe, fd, aj);
+    return `<tr><td class="rq-nm">${esc(c.nome)}${mes && localidadeC(c) ? `<span style="font-size:7px;color:#64748b"> · ${esc(localidadeC(c))}</span>` : ''}</td>${mes ? '' : `<td class="rq-lc">${esc(locC(c))}</td>`}${ds.map((d, i) => {
+      const t = d && d.tipo ? d.tipo : 'N'; if (t === 'T') trab[i]++;
+      const tx = mes ? rot[t] : t === 'T' ? `${d.ent}–${d.sai}` : t === 'F' ? 'FOLGA' : t === 'FER' ? 'FÉRIAS' : '—';
+      return `<td style="background:${cor[t] || '#fff'};${t === 'F' ? 'font-weight:700' : ''}">${tx}</td>`; }).join('')}</tr>`;
+  };
+  const conta = (r, trab, n) => `<tr class="rq-ct"><td class="rq-nm">${esc(r)}</td>${mes ? '' : '<td></td>'}${trab.map(x => `<td>${x}${mes ? '' : '/' + n}</td>`).join('')}</tr>`;
+  grupos.forEach((a, g) => {
+    corpo += `<tr class="rq-g"><td colspan="${ncol}">${esc(g)} · ${a.length}</td></tr>`;
+    const locs = new Map(); a.forEach(c => { const k = locC(c); if (!locs.has(k)) locs.set(k, []); locs.get(k).push(c); });
+    if (locs.size === 1) { const trab = dias.map(() => 0); corpo += a.map(c => linha(c, trab)).join('') + conta('Trabalhando no dia', trab, a.length); }
+    else locs.forEach((lc, k) => { const trab = dias.map(() => 0); corpo += `<tr class="rq-sg"><td colspan="${ncol}">${esc(k)} · ${lc.length}</td></tr>` + lc.map(c => linha(c, trab)).join('') + conta('Trabalhando · ' + k, trab, lc.length); });
+  });
+  const filtro = [R.rev, R.fn].filter(Boolean).join(' · ');
+  const titulo = mes ? 'Resumo do mês · ' + nomeMes(S.mes) : `Resumo da semana · ${dataBr(dias[0])} a ${dataBr(dias[nd - 1])}`;
+  const html = `<html><head><style>
+    body{font-family:Arial,sans-serif;color:#0f172a}h1{font-size:17px;margin:0;color:#253876}p.rq-s{font-size:11px;color:#475569;margin:3px 0 8px}
+    table.q{border-collapse:collapse;width:100%;font-size:${mes ? 8 : 10}px;table-layout:fixed}
+    table.q tr{display:table-row!important}table.q th,table.q td{display:table-cell!important;border:1px solid #cbd5e1;padding:${mes ? '2px 1px' : '4px 3px'};text-align:center}
+    table.q th{background:#253876;color:#fff;font-weight:700}
+    table.q .rq-nm{text-align:left;width:${mes ? 150 : 200}px;white-space:nowrap;overflow:hidden}table.q .rq-lc{width:110px;text-align:left;font-size:9px}
+    table.q tr.rq-g td{background:#0035C4;color:#fff;font-weight:700;text-align:left}table.q tr.rq-sg td{background:#e9f2fb;color:#253876;font-weight:700;text-align:left}
+    table.q tr.rq-ct td{background:#f1f5f9;font-weight:700}
+    p.rq-lg{font-size:10px;margin-top:6px;color:#475569}</style></head><body><div class="pg">
+    <h1>${esc(titulo)}</h1><p class="rq-s">${esc(S.cfg.EMPRESA || 'Revalle')}${filtro ? ' · ' + esc(filtro) : ''} · gerado em ${dataBr(hoje())}</p>
+    <table class="q">${cab}${corpo}</table>
+    <p class="rq-lg">${mes ? 'T = trabalho · F = folga · Fé = férias · — = sem escala · ' : ''}Linha cinza = quantos trabalham no dia.</p></div></body></html>`;
+  await baixarPdf({ html, nome: `Quadro_resumo_${mes ? S.mes : S.semana}${R.rev ? '_' + slug(R.rev) : ''}.pdf` });
+  toast('PDF do resumo gerado.');
+}
 function vResumo(m) {
   const R = S.res, base = colsEsc(), mes = S.resModo === 'mes';
   arrumaH(R, base);
@@ -1445,7 +1486,7 @@ function vResumo(m) {
   });
   const nav = mes ? `<div class="sw2"><button type="button" class="btn sm" data-rmm="-1" aria-label="Mês anterior">‹</button><label class="f" style="flex-direction:row;align-items:center;gap:8px">Mês<input type="month" data-rmes value="${esc(S.mes)}" style="width:auto"></label><button type="button" class="btn sm" data-rmm="1" aria-label="Próximo mês">›</button><b style="color:var(--b8)">${esc(nomeMes(S.mes))}</b></div>` : barraSemana();
   m.innerHTML = `<section class="card"><div class="rs-modo"><div class="seg"><button type="button" class="${mes ? '' : 'on'}" data-rmodo="sem">Semana</button><button type="button" class="${mes ? 'on' : ''}" data-rmodo="mes">Mês</button></div>${nav}</div><div class="fx">${cascataHtml(R, base, { n: L.length })}</div></section>
-    <section class="card"><div class="card-h"><h3>${mes ? 'Resumo do mês · ' + esc(nomeMes(S.mes)) : 'Resumo da semana'}</h3><span class="leg rs-leg"><span><i class="r-T"></i>Trabalho (T)</span><span><i class="r-F"></i>Folga (F)</span><span><i class="r-FER"></i>Férias (Fé)</span><span class="hint">${mes ? 'última linha de cada bloco = quantos trabalham no dia' : 'toque no nome para abrir a escala'}</span></span></div>
+    <section class="card"><div class="card-h"><h3>${mes ? 'Resumo do mês · ' + esc(nomeMes(S.mes)) : 'Resumo da semana'}</h3>${L.length ? `<button type="button" class="btn sm pr" data-rpdf>${ic('pdf')}Baixar PDF</button>` : ''}<span class="leg rs-leg"><span><i class="r-T"></i>Trabalho (T)</span><span><i class="r-F"></i>Folga (F)</span><span><i class="r-FER"></i>Férias (Fé)</span><span class="hint">${mes ? 'última linha de cada bloco = quantos trabalham no dia' : 'toque no nome para abrir a escala'}</span></span></div>
       <div class="card-b ovf">${L.length ? `<table class="rs-tab ${mes ? 'mes' : ''}"><thead><tr>${cab}</tr></thead>${corpo}</table>` : '<p class="empty">Ninguém nesta seleção.</p>'}</div></section>`;
   m.onchange = e => {
     if (e.target.hasAttribute('data-rmes')) { if (e.target.value) { S.mes = e.target.value; vResumo(m); } return; }
@@ -1453,6 +1494,7 @@ function vResumo(m) {
   };
   if (!mes) ligaSemana(m, () => vResumo(m));
   m.onclick = e => {
+    const pb = e.target.closest('[data-rpdf]'); if (pb) return ocupado(pb, () => pdfResumo(grupos, dias, mes, fer, R));
     const md = e.target.closest('[data-rmodo]'); if (md) { S.resModo = md.dataset.rmodo; if (S.resModo === 'mes') S.mes = isoMaisDias(S.semana, 3).slice(0, 7); return vResumo(m); }
     const mm = e.target.closest('[data-rmm]'); if (mm) { const p = S.mes.split('-'), d = new Date(Date.UTC(+p[0], +p[1] - 1 + +mm.dataset.rmm, 1)); S.mes = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); return vResumo(m); }
     const v = e.target.closest('[data-rc], [data-ac=limpaf]'); if (v && trataCascata(R, base, v)) return vResumo(m);
