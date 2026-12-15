@@ -17,7 +17,7 @@ const ABAS = {
   Usuarios: ['id', 'nome', 'login', 'telefone', 'senhaHash', 'salt', 'perfil', 'status', 'revendas', 'setores', 'criadoEm', 'aprovadoPor', 'aprovadoEm', 'ultimoAcesso', 'email'],
   FeriasSolic: ['id', 'periodo', 'matricula', 'nome', 'revenda', 'de', 'para', 'motivo', 'chamado', 'status', 'pedidoPor', 'pedidoPorLogin', 'pedidoEm', 'decididoPor', 'decididoEm', 'obsDecisao'],
   Propostas: ['id', 'matricula', 'tipo', 'dados', 'obs', 'status', 'criadoPor', 'criadoPorNome', 'criadoEm', 'decididoPor', 'decididoEm', 'motivo'],
-  Colaboradores: ['matricula', 'nome', 'funcao', 'revenda', 'setor', 'lotacao', 'turno', 'situacao', 'teleatendimento', 'ativo', 'atualizadoEm', 'tipoMot', 'supervisor', 'departamento', 'admissao'],
+  Colaboradores: ['matricula', 'nome', 'funcao', 'revenda', 'setor', 'lotacao', 'turno', 'situacao', 'teleatendimento', 'ativo', 'atualizadoEm', 'tipoMot', 'supervisor', 'departamento', 'admissao', 'sexo'],
   Escalas: ['matricula', 'vigencia', 'dias', 'status', 'total', 'msgs', 'atualizadoPor', 'atualizadoEm', 'ate'],
   Ferias: ['id', 'matricula', 'inicio', 'fim', 'obs', 'criadoPor', 'criadoEm'],
   Feriados: ['id', 'revenda', 'data', 'descricao', 'criadoPor', 'criadoEm', 'tipo', 'validacao', 'contaAlerta', 'obs', 'origem'],
@@ -99,7 +99,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal, semanaConferencia, maxDomingosSeguidos, janelaDomingo, domingoDe, revezamentoDomingo, msgsDomingo].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -151,6 +151,7 @@ function rotas_() {
   importarFerias: { f: importarFerias_, admin: true, dp: true },
   salvarAjuste: { f: salvarAjuste_ },
   salvarAjustesLote: { f: salvarAjustesLote_ },
+  revezamentoDomingo: { f: revezamentoDomingo_ },
   replicarSemana: { f: replicarSemana_ },
   liberarEdicao: { f: liberarEdicao_, admin: true, dp: true },
   pedirLiberacao: { f: pedirLiberacao_ },
@@ -285,7 +286,7 @@ function uniq_(a) { return Array.from(new Set(a.filter(String))).sort(); }
 var LEITURA_OK_ = { historicoColab: 1, carregar: 1, logout: 1, trocarSenha: 1, exportPdf: 1, feriasDados: 1 };
 function veTudo_(u) { return u.perfil === 'ADMIN' || u.perfil === 'DP'; }
 /** Ações de escala/férias/QLP que o DP não faz (ele só consulta). */
-var SO_ADMIN_SUP_ = { confirmarCiclo: 1, liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
+var SO_ADMIN_SUP_ = { confirmarCiclo: 1, liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, revezamentoDomingo: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
 function podeVer_(u, c) {
   if (veTudo_(u)) return true;
   if (u.perfil === 'ANALISTA' || u.perfil === 'LEITURA') {
@@ -335,7 +336,7 @@ function carregar_(u) {
     const e = esc[c.matricula];
     return {
       matricula: c.matricula, nome: c.nome, funcao: c.funcao, revenda: c.revenda, setor: c.setor,
-      lotacao: c.lotacao, turno: c.turno, tipoMot: c.tipoMot, supervisor: c.supervisor, departamento: c.departamento,
+      lotacao: c.lotacao, turno: c.turno, tipoMot: c.tipoMot, supervisor: c.supervisor, departamento: c.departamento, sexo: c.sexo || '',
       situacao: c.situacao, admissao: c.admissao, tele: c.teleatendimento === 'S',
       escala: e || null
     };

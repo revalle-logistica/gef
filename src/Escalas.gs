@@ -473,7 +473,8 @@ function removerFeriado_(u, d) {
 /** Preenche os campos de cadastro em lote. d = {matriculas:[...], campos:{turno?, lotacao?, tipoMot?, supervisor?}} */
 function classificar_(u, d) {
   const mats = (d.matriculas || []).map(String), campos = d.campos || {};
-  const ok = ['turno', 'lotacao', 'tipoMot', 'supervisor'].filter(function (k) { return Object.prototype.hasOwnProperty.call(campos, k); });
+  if (Object.prototype.hasOwnProperty.call(campos, 'sexo')) { campos.sexo = String(campos.sexo || '').trim().toUpperCase().slice(0, 1); if (campos.sexo && campos.sexo !== 'M' && campos.sexo !== 'F') throw new Error('Sexo inválido.'); }
+  const ok = ['turno', 'lotacao', 'tipoMot', 'supervisor', 'sexo'].filter(function (k) { return Object.prototype.hasOwnProperty.call(campos, k); });
   if (!mats.length || !ok.length) throw new Error('Nada para salvar.');
   const adm = veTudo_(u);
   if (!adm && ok.indexOf('supervisor') >= 0) throw new Error('Só o administrador ou o DP vinculam o supervisor ao colaborador.');
@@ -746,11 +747,13 @@ function liberarDP_(u, d) {
     const esc = escalasPorMatricula_(), regs = ler_('Escalas'), stEsc = {};
     regs.forEach(function (r) { if (r.status === 'ERRO') stEsc[r.matricula] = 'ERRO'; });
     const libs = ler_('LiberacoesDP'), idx = {}; libs.forEach(function (l, i) { idx[l.matricula] = i; });
-    const quando = agora_(), res = { liberados: 0, comErro: 0, semEscala: 0 };
+    const quando = agora_(), res = { liberados: 0, comErro: 0, semEscala: 0, domingo: [] };
+    const dom = errosDomingo_(mats.filter(function (m) { return esc[m]; }), cols, esc);
     mats.forEach(function (m) {
       const c = cols[m]; if (!c || c.ativo === 'N' || !podeVer_(u, c)) return;
       if (!esc[m]) { res.semEscala++; return; }
       if (stEsc[m]) { res.comErro++; return; }
+      if (dom[m]) { res.comErro++; res.domingo.push(c.nome); return; }
       const o = idx[m] != null ? libs[idx[m]] : null, ass = assinaturaEscala(esc[m]);
       const novo = { matricula: m, assinatura: ass, liberadoPor: u.nome, liberadoEm: quando, vistoAssinatura: o ? o.vistoAssinatura : '', vistoPor: o ? o.vistoPor : '', vistoEm: o ? o.vistoEm : '', escala: JSON.stringify(esc[m].periodos || []) };
       if (o) libs[idx[m]] = novo; else { idx[m] = libs.length; libs.push(novo); }
@@ -765,6 +768,62 @@ function liberarDP_(u, d) {
       if (fechou.length) { lc.valor = JSON.stringify(ol); gravarLinha_('Config', lc); log_(u, '', 'trava da escala voltou', fechou.length + ' colaborador(es) liberado(s) ao DP'); }
     }
     res.libs = {}; mats.forEach(function (m) { const o = idx[m] != null ? libs[idx[m]] : null; if (o) res.libs[m] = { assinatura: o.assinatura, por: o.liberadoPor, em: o.liberadoEm, visto: o.vistoAssinatura, vistoPor: o.vistoPor, vistoEm: o.vistoEm }; });
+    return res;
+  });
+}
+/** Quem estoura o revezamento de domingo na janela conferida (hoje até DOMINGO_SEMANAS à frente). Retorna {matricula: [erros]}. */
+function errosDomingo_(mats, cols, esc) {
+  const out = {}; if (!mats.length) return out;
+  const cfg = cfg_(), jn = janelaDomingo(hoje_(), cfg), quer = {};
+  mats.forEach(function (m) { quer[m] = 1; });
+  const aj = {}, fer = {}, fds = {};
+  ler_('Ajustes').forEach(function (a) { if (quer[a.matricula]) (aj[a.matricula] = aj[a.matricula] || {})[a.data] = { tipo: a.tipo, ent: a.ent, sai: a.sai, int: +a.int || 0 }; });
+  ler_('Ferias').forEach(function (f) { if (quer[f.matricula]) (fer[f.matricula] = fer[f.matricula] || []).push({ inicio: String(f.inicio || ''), fim: String(f.fim || '') }); });
+  ler_('Feriados').forEach(function (f) { (fds[f.revenda] = fds[f.revenda] || []).push(f); });
+  mats.forEach(function (m) {
+    const c = cols[m]; if (!c || !esc[m]) return;
+    const r = revezamentoDomingo(esc[m], jn.ini, jn.fim, fer[m] || [], fds[c.revenda] || [], aj[m] || {}, c.sexo, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c) }, false);
+    if (r.erros.length) out[m] = r.erros;
+  });
+  return out;
+}
+/**
+ * Monta o revezamento de domingo: o domingo que estoura vira folga e uma folga da mesma semana (segunda a sábado) vira trabalho.
+ * d = {matriculas, ini, fim}. Grava as trocas de dia e devolve {ajustes:[...], feitos, falhas:[{nome, datas}]}.
+ */
+function revezamentoDomingo_(u, d) {
+  const mats = (d.matriculas || []).map(String), ini = dataOk_(d.ini, 'início'), fim = dataOk_(d.fim, 'fim');
+  if (!mats.length) throw new Error('Selecione ao menos um colaborador.');
+  if (fim < ini) throw new Error('O fim vem antes do início.');
+  if (fim > isoMaisDias(ini, 7 * 26)) throw new Error('Monte no máximo 6 meses por vez.');
+  return comLock_(function () {
+    const cfg = cfg_(), cols = {}; ler_('Colaboradores').forEach(function (c) { cols[c.matricula] = c; });
+    const todas = ler_('Escalas'), esc = escalasPorMatricula_(), lst = ler_('Ajustes'), fer = {}, fds = {};
+    ler_('Ferias').forEach(function (f) { (fer[f.matricula] = fer[f.matricula] || []).push({ inicio: String(f.inicio || ''), fim: String(f.fim || '') }); });
+    ler_('Feriados').forEach(function (f) { (fds[f.revenda] = fds[f.revenda] || []).push(f); });
+    const res = { ajustes: [], feitos: 0, domingos: 0, falhas: [] }, quando = agora_();
+    let novos = lst;
+    mats.forEach(function (m) {
+      const c = cols[m];
+      if (!c || c.ativo === 'N' || !podeVer_(u, c)) { res.falhas.push({ nome: c ? c.nome : m, motivo: 'Sem acesso ou inativo.' }); return; }
+      if (!esc[m]) { res.falhas.push({ nome: c.nome, motivo: 'Sem escala cadastrada.' }); return; }
+      const aj = {}; novos.forEach(function (a) { if (a.matricula === m) aj[a.data] = { tipo: a.tipo, ent: a.ent, sai: a.sai, int: +a.int || 0 }; });
+      const r = revezamentoDomingo(esc[m], ini, fim, fer[m] || [], fds[c.revenda] || [], aj, c.sexo, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c) }, true);
+      if (r.trocas.length) {
+        const tv = travaEscala_(u, c, r.trocas.map(function (t) { return t.data; }), todas, cfg);
+        if (tv) { res.falhas.push({ nome: c.nome, motivo: tv }); return; }
+        const datas = {}; r.trocas.forEach(function (t) { datas[t.data] = 1; });
+        novos = novos.filter(function (a) { return !(a.matricula === m && datas[a.data]); });
+        r.trocas.forEach(function (t) {
+          novos.push({ matricula: m, data: t.data, tipo: t.tipo, ent: t.ent || '', sai: t.sai || '', int: t.tipo === 'T' ? t.int : '', por: u.nome, em: quando });
+          res.ajustes.push({ matricula: m, data: t.data, tipo: t.tipo, ent: t.ent || '', sai: t.sai || '', int: +t.int || 0 });
+        });
+        res.feitos++; res.domingos += r.trocas.length / 2;
+        log_(u, m, 'revezamento de domingo', ini + ' a ' + fim + ' · ' + (r.trocas.length / 2) + ' domingo(s) de folga');
+      }
+      if (r.falhas.length) res.falhas.push({ nome: c.nome, motivo: 'Não deu para trocar ' + r.falhas.map(function (f) { return f.data.split('-').reverse().slice(0, 2).join('/'); }).join(', ') + ': ' + r.falhas[0].motivo + '. Ajuste esses dias à mão.' });
+    });
+    if (res.ajustes.length) gravarTudo_('Ajustes', novos);
     return res;
   });
 }

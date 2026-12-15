@@ -43,7 +43,7 @@ async function liberarDP(lista) {
   if (!confirm(`Liberar para o DP a escala de ${L.length} colaborador(es)?${erro ? `\n\n${erro} com erro ficam de fora (corrija e libere depois).` : ''}`)) return;
   const r = await call('liberarDP', { matriculas: L.map(c => c.matricula) });
   S.cols.forEach(c => { if (r.libs[c.matricula]) c.lib = r.libs[c.matricula]; });
-  toast(`${r.liberados} escala(s) liberada(s) para o DP.${r.comErro ? ' ' + r.comErro + ' com erro ficaram de fora.' : ''}`);
+  toast(`${r.liberados} escala(s) liberada(s) para o DP.${r.comErro ? ' ' + r.comErro + ' com erro ficaram de fora.' : ''}${r.domingo && r.domingo.length ? '<br>Revezamento de domingo fora da regra: ' + r.domingo.map(esc).join(', ') + '.' : ''}`, !!r.comErro);
 }
 async function vistoDP(lista) {
   const L = lista.filter(pedeVisto);
@@ -176,7 +176,7 @@ function periodoDaSemana(c) {
   const p = periodoNaData(e, S.semana) || ps.filter(x => x.vigencia <= fim && (!x.ate || x.ate >= S.semana)).pop() || ps.find(x => x.vigencia > fim) || ps[ps.length - 1];
   Object.assign(e, { vigencia: p.vigencia, ate: p.ate || '', dias: p.dias, por: p.por, em: p.em });
 }
-function revalida() { const GF = grupoFuncao(); S.cols.forEach(c => { periodoDaSemana(c); c.vis = visaoColaborador(c); if (GF[nrm(c.funcao)]) c.vis.funcao = GF[nrm(c.funcao)]; c.aj = ajustesDe(c.matricula); c.sem = semanaEfetiva(c.escala, S.semana, feriasDe(c.matricula), feriadosDe(c.revenda), c.aj); c.avisos = avisosSemana(c.sem); c.semVal = validarSemanaReal(c.sem, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }); c.val = c.escala ? validarEscala(c.escala, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c), ferias: feriasDe(c.matricula), hoje: hoje() }) : null; });  atualizaVisoesExtra(); }
+function revalida() { const GF = grupoFuncao(), JD = janelaDomingo(hoje(), S.cfg); S.cols.forEach(c => { periodoDaSemana(c); c.vis = visaoColaborador(c); if (GF[nrm(c.funcao)]) c.vis.funcao = GF[nrm(c.funcao)]; c.aj = ajustesDe(c.matricula); c.sem = semanaEfetiva(c.escala, S.semana, feriasDe(c.matricula), feriadosDe(c.revenda), c.aj); c.avisos = avisosSemana(c.sem); c.semVal = validarSemanaReal(c.sem, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }); c.val = c.escala ? validarEscala(c.escala, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c), ferias: feriasDe(c.matricula), hoje: hoje() }) : null; domingoColab(c, JD); });  atualizaVisoesExtra(); }
 
 /* ================= casca ================= */
 /** Administrador e DP veem todos os colaboradores; o DP só consulta escalas e férias. */
@@ -716,6 +716,9 @@ function desenhaEditor() {
     <div class="mdl-f"><button type="button" class="btn" data-xl>${ic('xls')}Excel</button><button type="button" class="btn" data-pdf>${ic('pdf')}PDF semana</button><button type="button" class="btn" data-pdfmes>${ic('pdf')}PDF mês</button>
       <span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button>${ehAnalista() ? '<button type="button" class="btn pr" data-propor>Enviar proposta ao supervisor</button>' : soLer() ? `${pedeVisto(c) ? '<button type="button" class="btn pr" data-visto>✓ Marcar como visto</button>' : ''}<span class="hint">Perfil DP: só consulta.</span>` : `<button type="button" class="btn" data-salvar>Salvar escala</button><button type="button" class="btn pr" data-salvar="lib" title="Salva e já envia ao DP">Salvar e liberar ao DP</button>`}</div>`);
   const box = modal.querySelector('.mdl');
+  box.addEventListener('click', e => { const b = e.target.closest('[data-rdom]'); if (!b) return;
+    if (S.ed.sujo) return toast('Salve a escala antes de montar o revezamento de domingo.', true);
+    const mt = b.dataset.rdom; S.ed = null; abrirRevezamento([mt], () => { render(); abrirEditor(mt); }); });
   box.querySelector('#ed-vig').onchange = ev => { S.ed.e.vigencia = ev.target.value; S.ed.sujo = true; redesenhaDias(); };
   box.querySelector('#ed-ate').onchange = ev => { S.ed.e.ate = ev.target.value; S.ed.sujo = true; redesenhaDias(); };
   const hs = box.querySelector('#ed-hist');
@@ -922,6 +925,63 @@ function redesenhaDias() {
   w.innerHTML = w.firstElementChild.outerHTML + ORDEM_SEMANA.map(i => linhaEd(i)).join('');
   atualizaVal(); periodosEd();
 }
+/** Revezamento de domingo na janela conferida: entra na validação da escala (erro bloqueia a liberação ao DP). */
+function domingoColab(c, JD) {
+  c.dom = null;
+  if (!c.escala) return;
+  JD = JD || janelaDomingo(hoje(), S.cfg);
+  c.dom = revezamentoDomingo(c.escala, JD.ini, JD.fim, feriasDe(c.matricula), feriadosDe(c.revenda), c.aj || ajustesDe(c.matricula), c.sexo, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }, false);
+  const ms = msgsDomingo(c.dom, c.sexo);
+  if (!ms.length || !c.val) return;
+  c.val.msgs = c.val.msgs.filter(m => m.nivel !== 'info' || m.texto.indexOf('Trabalha no domingo') < 0).concat(ms);
+  c.val.status = c.val.msgs.some(m => m.nivel === 'erro') ? 'ERRO' : c.val.msgs.some(m => m.nivel === 'alerta') ? 'ALERTA' : c.val.status;
+}
+/** Caixa do revezamento de domingo no editor. */
+function caixaDomingo(c) {
+  if (!c || !c.dom || !c.dom.trabalha && !c.dom.erros.length) return '';
+  const br = d => d.slice(8, 10) + '/' + d.slice(5, 7), JD = janelaDomingo(hoje(), S.cfg), ok = !c.dom.erros.length;
+  const sx = c.sexo === 'F' ? 'mulher: folga no domingo a cada 15 dias' : c.sexo === 'M' ? 'homem: folga no domingo ao menos 1 vez a cada 3 semanas' : 'sexo não informado: vale a regra de 1 a cada 3 semanas';
+  return `<div class="val ${ok ? 'OK' : 'ERRO'}" style="margin-top:8px"><div class="val-h"><b>☀️ Revezamento de domingo ${ok ? 'em dia' : 'fora da regra'}</b>
+    <span>${br(JD.ini)} a ${br(JD.fim)} · trabalha ${c.dom.trabalha} domingo(s) · ${sx}</span></div>
+    ${ok ? '' : `<ul><li class="erro">Domingos que passam do limite: ${c.dom.erros.map(e => br(e.data)).join(', ')}</li></ul>`}
+    ${soLer() || ehAnalista() ? '' : `<div style="padding:8px 12px"><button type="button" class="btn sm${ok ? '' : ' pr'}" data-rdom="${esc(c.matricula)}">Montar revezamento de domingo</button></div>`}</div>`;
+}
+/** Monta o revezamento de domingo de uma ou várias pessoas: prévia aqui, gravação no servidor. */
+function abrirRevezamento(mats, depois) {
+  const cs = S.cols.filter(c => mats.includes(c.matricula) && c.escala), br = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+  if (!cs.length) return toast('Ninguém com escala na seleção.', true);
+  const j = janelaEscala(hoje(), S.cfg), JD = janelaDomingo(hoje(), S.cfg);
+  const st = { ini: hoje(), fim: j && j.atual && j.atual.fim > JD.fim ? j.atual.fim : JD.fim };
+  abrirModal(`<div class="mdl-h"><div><h3>☀️ Revezamento de domingo</h3><p class="hint">${cs.length === 1 ? esc(cs[0].nome) : cs.length + ' pessoas'} · o domingo que passa do limite vira folga e uma folga da mesma semana (segunda a sábado) vira trabalho, com o horário do domingo.</p></div><button type="button" class="x" data-x aria-label="Fechar">×</button></div>
+    <div class="mdl-b"><div class="row2"><label class="f">De<input type="date" id="rd-ini" value="${st.ini}"></label><label class="f">Até<input type="date" id="rd-fim" value="${st.fim}"></label></div>
+      <p class="hint">Limite: homem trabalha no máximo 2 domingos seguidos; mulher, 1. Sexo vem do Cadastro. A semana é conferida de segunda a domingo, sempre com 2 folgas.</p>
+      <div id="rd-prev"></div></div>
+    <div class="mdl-f"><span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn pr" data-rdok>Aplicar trocas</button></div>`, true);
+  const box = modal.querySelector('.mdl');
+  const prev = () => {
+    let n = 0, h = '';
+    cs.forEach(c => {
+      const r = revezamentoDomingo(c.escala, st.ini, st.fim, feriasDe(c.matricula), feriadosDe(c.revenda), ajustesDe(c.matricula), c.sexo, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }, true);
+      const pares = []; for (let i = 0; i < r.trocas.length; i += 2) pares.push(r.trocas[i], r.trocas[i + 1]);
+      n += r.trocas.length / 2;
+      if (!r.trocas.length && !r.falhas.length) return;
+      const lin = []; for (let i = 0; i < r.trocas.length; i += 2) lin.push(`<span class="tg">Dom ${br(r.trocas[i].data)} folga ⇄ ${DIAS_CURTO[diaSemanaIso(r.trocas[i + 1].data)]} ${br(r.trocas[i + 1].data)} trabalho</span>`);
+      h += `<div class="rd-l"><b>${esc(c.nome)}</b> <small>${c.sexo === 'F' ? 'mulher' : c.sexo === 'M' ? 'homem' : 'sexo não informado'}</small><div class="rd-t">${lin.join(' ')}${r.falhas.map(f => `<span class="tg" style="color:var(--er)">Dom ${br(f.data)}: ${esc(f.motivo)}</span>`).join(' ')}</div></div>`;
+    });
+    box.querySelector('#rd-prev').innerHTML = n || h ? `<p style="margin:10px 0 6px"><b>${n}</b> domingo(s) de folga a criar</p><div class="rd">${h}</div>` : '<p class="msgbox" style="margin-top:10px">Nada a trocar: o revezamento já está dentro da regra nesse período.</p>';
+    box.querySelector('[data-rdok]').disabled = !n;
+  };
+  box.querySelector('#rd-ini').onchange = e => { st.ini = e.target.value || st.ini; prev(); };
+  box.querySelector('#rd-fim').onchange = e => { st.fim = e.target.value || st.fim; prev(); };
+  box.querySelector('[data-rdok]').onclick = ev => ocupado(ev.currentTarget, async () => {
+    const r = await call('revezamentoDomingo', { matriculas: cs.map(c => c.matricula), ini: st.ini, fim: st.fim });
+    const chave = a => a.matricula + '|' + a.data, novas = new Set(r.ajustes.map(chave));
+    S.ajustes = S.ajustes.filter(a => !novas.has(chave(a))).concat(r.ajustes);
+    revalida(); fecharModal(true); depois && depois();
+    toast(`Revezamento montado: <b>${r.domingos}</b> domingo(s) de folga para ${r.feitos} pessoa(s).${r.falhas.length ? '<br>' + r.falhas.map(f => esc(f.nome + ': ' + f.motivo)).join('<br>') : ''}`, !!r.falhas.length);
+  });
+  prev();
+}
 function caixaVal(v) {
   const pct = Math.min(100, v.limite ? v.total / v.limite * 100 : 0);
   return `<div class="val ${v.status}"><div class="val-h"><b>${({ OK: 'Dentro das regras', ALERTA: 'Dentro das regras, com alerta', ERRO: 'Fora das regras' })[v.status]}</b>
@@ -931,7 +991,7 @@ function caixaVal(v) {
 }
 function atualizaVal() {
   const v = validarEscala(S.ed.e, { tele: S.ed.tele, cfg: S.cfg, entrega: ehEntregaCampo(S.ed.c), ferias: feriasDe(S.ed.c.matricula), hoje: hoje() });
-  $('#ed-val').innerHTML = caixaVal(v);
+  $('#ed-val').innerHTML = caixaVal(v) + caixaDomingo(S.ed.c);
   const bs = modal.querySelectorAll('[data-salvar]'), bloq = v.status === 'ERRO' && SN(S.cfg.BLOQUEAR_ERRO);
   bs.forEach(b => { b.disabled = bloq || (b.dataset.salvar === 'lib' && v.status === 'ERRO'); b.title = bloq ? 'Corrija os itens em vermelho para salvar' : b.dataset.salvar === 'lib' && v.status === 'ERRO' ? 'Escala com erro não pode ser liberada ao DP' : ''; });
   travaEd();
@@ -1046,12 +1106,15 @@ function mesColab(c) {
   const fer = feriasDe(c.matricula), fds = feriadosDe(c.revenda), aj = c.aj || ajustesDe(c.matricula);
   const dias = diasDoMes(S.mes).map(dt => diaEfetivo(c.escala, dt, fer, fds, aj));
   const semanas = [];
-  for (let s = inicioSemana(dias[0].data); s <= dias[dias.length - 1].data; s = isoMaisDias(s, 7)) {
+  const cx = { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) };
+  for (let s = semanaConferencia(dias[0].data); s <= dias[dias.length - 1].data; s = isoMaisDias(s, 7)) {
     const sem = semanaEfetiva(c.escala, s, fer, fds, aj);
-    semanas.push({ ini: s, sem, val: validarSemanaReal(sem, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }) });
+    semanas.push({ ini: s, sem, val: validarSemanaReal(sem, cx) });
   }
+  const dom = c.escala ? revezamentoDomingo(c.escala, dias[0].data, dias[dias.length - 1].data, fer, fds, aj, c.sexo, cx, false) : null;
+  const domErr = new Set(dom ? dom.erros.map(e => e.data) : []);
   const horas = dias.reduce((t, d) => { const x = d.tipo === 'T' ? calcDia(d) : null; return t + (x ? x.liquido : 0); }, 0);
-  return { dias, semanas, horas };
+  return { dias, semanas, horas, domErr };
 }
 function vMes(m) {
   const f = S.f, revs = uniq(S.cols.map(c => c.revenda));
@@ -1067,16 +1130,16 @@ function vMes(m) {
     const arr = [...F.values()].flat();
     corpo += `<tr class="mg"><td colspan="${datas.length + 3}"><b>${esc(gk)}</b> <span>${arr.length} ${arr.length === 1 ? 'pessoa' : 'pessoas'}</span></td></tr>`;
     arr.forEach(c => {
-      const M = mesColab(c), err = M.semanas.filter(s => s.val && s.val.status === 'ERRO').length;
+      const M = mesColab(c), err = M.semanas.filter(s => s.val && s.val.status === 'ERRO').length + M.domErr.size;
       if (err) nErro++;
       corpo += `<tr class="${S.mSel.has(c.matricula) ? 'sel' : ''}"><td class="mn">${podeLote ? `<input type="checkbox" class="msel" data-msel="${esc(c.matricula)}" ${S.mSel.has(c.matricula) ? 'checked' : ''} aria-label="Selecionar ${esc(c.nome)}">` : ''}<button type="button" class="lk" data-ed="${esc(c.matricula)}" title="Abrir o padrão semanal">${esc(c.nome)}</button><small>${esc(codigoMatricula(c.matricula))} · ${esc(c.funcao)}</small></td>` +
         M.dias.map(d => {
-          const cl = d.tipo === 'T' ? 't' : d.tipo === 'F' ? 'f' : d.tipo === 'FER' ? 'v' : 'n', h = d.feriado ? ' h' : '', a = d.ajuste ? ' aj' : '';
+          const cl = d.tipo === 'T' ? 't' : d.tipo === 'F' ? 'f' : d.tipo === 'FER' ? 'v' : 'n', h = d.feriado ? ' h' : '', a = (d.ajuste ? ' aj' : '') + (M.domErr.has(d.data) ? ' dx' : '');
           const tx = d.tipo === 'T' ? esc(String(d.ent || '').slice(0, 2) + (String(d.ent || '').slice(3, 5) !== '00' ? ':' + String(d.ent || '').slice(3, 5) : 'h')) : d.tipo === 'F' ? 'F' : d.tipo === 'FER' ? 'V' : d.antes ? '' : '·';
-          const tt = `${DIAS_SEMANA[diaSemanaIso(d.data)]} ${dataBr(d.data)}: ${d.tipo === 'T' ? d.ent + '–' + d.sai : d.tipo === 'F' ? 'folga' : d.tipo === 'FER' ? 'férias' : d.antes ? 'antes do início da escala (' + dataBr(d.antes) + ')' : 'sem escala'}${d.feriado ? ' · feriado: ' + d.feriado : ''}${d.ajuste ? ' · alterado' : ''}`;
+          const tt = `${DIAS_SEMANA[diaSemanaIso(d.data)]} ${dataBr(d.data)}: ${d.tipo === 'T' ? d.ent + '–' + d.sai : d.tipo === 'F' ? 'folga' : d.tipo === 'FER' ? 'férias' : d.antes ? 'antes do início da escala (' + dataBr(d.antes) + ')' : 'sem escala'}${d.feriado ? ' · feriado: ' + d.feriado : ''}${d.ajuste ? ' · alterado' : ''}${M.domErr.has(d.data) ? ' · domingo seguido demais: precisa de revezamento' : ''}`;
           return `<td class="md"><button type="button" class="mc ${cl}${h}${a}" data-dm="${esc(c.matricula)}" data-dd="${d.data}" title="${esc(tt)}">${tx}</button></td>`;
         }).join('') +
-        `<td class="mh">${minParaHm(M.horas)}</td><td class="ms">${M.semanas.map((s, i) => `<button type="button" class="dot2 d-${s.val ? s.val.status : 'SEM'}" data-sv="${esc(c.matricula)}" data-si="${i}" title="Semana de ${ddmm(s.ini)}: ${s.val ? ROT[s.val.status] : 'férias ou sem escala'}"></button>`).join('')}</td></tr>`;
+        `<td class="mh">${minParaHm(M.horas)}</td><td class="ms">${M.semanas.map((s, i) => `<button type="button" class="dot2 d-${s.val ? s.val.status : 'SEM'}" data-sv="${esc(c.matricula)}" data-si="${i}" title="Semana de ${ddmm(s.ini)} a ${ddmm(isoMaisDias(s.ini, 6))} (seg a dom): ${s.val ? ROT[s.val.status] : 'férias ou sem escala'}"></button>`).join('')}</td></tr>`;
     });
     gi++;
   });
@@ -1087,8 +1150,8 @@ function vMes(m) {
       ${nErro ? `<span class="pill p-ERRO">${nErro} colaborador(es) com semana fora das regras</span>` : ''}</div>
     <div class="esc-top"><span></span><label class="busca">${ic('search')}<input type="search" data-f="q" value="${esc(f.q)}" placeholder="Buscar nome, matrícula ou função" aria-label="Buscar"></label></div>
     <div class="fx" id="fbar">${barraFiltros(false)}</div>
-    <div class="acts"><span class="hint">Clique num dia para trocar só aquela data (trabalho, folga ou horário). Clique no nome para mudar o padrão semanal. Número = hora de entrada, <b>F</b> = folga, <b>V</b> = férias, borda vermelha = feriado, ponto amarelo = dia alterado.</span><span class="sp"></span>
-      ${podeLote ? `<span class="mlote ${S.mSel.size ? 'on' : ''}"><label class="ck"><input type="checkbox" data-mtodos ${L.length && S.mSel.size === L.length ? 'checked' : ''}> Selecionar todos</label>${S.mSel.size ? `<b>${S.mSel.size} selecionado${S.mSel.size > 1 ? 's' : ''}</b><button type="button" class="btn sm pr" data-mlote>Trocar dias em lote</button><button type="button" class="btn sm" data-mrep title="Cada pessoa selecionada repete a própria semana no período todo">Repetir uma semana</button><button type="button" class="fx-lk" data-mlimpa>limpar</button>` : '<span class="hint">marque as pessoas para trocar folgas em lote</span>'}</span>` : ''}
+    <div class="acts"><span class="hint">Clique num dia para trocar só aquela data (trabalho, folga ou horário). Clique no nome para mudar o padrão semanal. Número = hora de entrada, <b>F</b> = folga, <b>V</b> = férias, borda vermelha = feriado, ponto amarelo = dia alterado, domingo riscado em vermelho = precisa de revezamento.</span><span class="sp"></span>
+      ${podeLote ? `<span class="mlote ${S.mSel.size ? 'on' : ''}"><label class="ck"><input type="checkbox" data-mtodos ${L.length && S.mSel.size === L.length ? 'checked' : ''}> Selecionar todos</label>${S.mSel.size ? `<b>${S.mSel.size} selecionado${S.mSel.size > 1 ? 's' : ''}</b><button type="button" class="btn sm pr" data-mlote>Trocar dias em lote</button><button type="button" class="btn sm" data-mrdom title="Folga no domingo em revezamento para as pessoas selecionadas">☀️ Revezamento de domingo</button><button type="button" class="btn sm" data-mrep title="Cada pessoa selecionada repete a própria semana no período todo">Repetir uma semana</button><button type="button" class="fx-lk" data-mlimpa>limpar</button>` : '<span class="hint">marque as pessoas para trocar folgas em lote</span>'}</span>` : ''}
       <button type="button" class="btn sm" data-mx>${ic('xls')}Excel do mês</button>
       <button type="button" class="btn sm" data-mp="fichas">${ic('pdf')}PDF do mês por colaborador</button>
       <button type="button" class="btn sm" data-mp="quadro">${ic('pdf')}PDF quadro do mês</button></div>
@@ -1108,6 +1171,7 @@ function vMes(m) {
     else if (trataFiltro(b)) vMes(m);
     else if (b.dataset.ed) abrirEditor(b.dataset.ed);
     else if (b.dataset.dm) abrirDia(b.dataset.dm, b.dataset.dd, () => vMes(m));
+    else if (b.hasAttribute('data-mrdom')) abrirRevezamento([...S.mSel], () => vMes(m));
     else if (b.dataset.sv) { const c = S.cols.find(x => x.matricula === b.dataset.sv), s = mesColab(c).semanas[+b.dataset.si]; toast(s.val ? `<b>${esc(c.nome)}</b> · semana de ${ddmm(s.ini)}: ${esc(ROT[s.val.status])}${s.val.msgs.filter(x => x.nivel !== 'info').length ? '<br>' + s.val.msgs.filter(x => x.nivel !== 'info').map(x => esc(x.texto)).join('<br>') : ''}` : 'Semana com férias ou sem escala: não é conferida.', s.val && s.val.status === 'ERRO'); }
     else if (b.hasAttribute('data-mlimpa')) { S.mSel.clear(); vMes(m); }
     else if (b.hasAttribute('data-mlote')) loteDias([...S.mSel], () => vMes(m));
@@ -1208,7 +1272,7 @@ function abrirDia(mat, data, depois) {
   };
   const valida = () => {
     const aj2 = Object.assign({}, aj, { [data]: { tipo: st.tipo, ent: st.ent, sai: st.sai, int: st.int } });
-    const sem = semanaEfetiva(c.escala, inicioSemana(data), feriasDe(mat), feriadosDe(c.revenda), aj2), v = validarSemanaReal(sem, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) });
+    const sem = semanaEfetiva(c.escala, semanaConferencia(data), feriasDe(mat), feriadosDe(c.revenda), aj2), v = validarSemanaReal(sem, { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) });
     $('#dia-val').innerHTML = v ? '<p class="hint" style="margin-bottom:6px">Como fica a semana de ' + ddmm(sem[0].data) + ':</p>' + caixaVal(v) : '<p class="hint">Semana com férias ou sem escala: não é conferida.</p>';
   };
   box.addEventListener('click', e => { const b = e.target.closest('[data-dt]'); if (b) { st.tipo = b.dataset.dt; desenha(); } });
@@ -1928,7 +1992,7 @@ function vCadastro(m) {
   const doRev = S.cols.filter(c => c.revenda === C.rev);
   const daArea = S.cols.filter(c => passaH(C, c));
   const q = nrm(C.q);
-  const L = daArea.filter(c => (C.f !== 'pend' || pendenciasCadastro(c).length) && (C.f !== 'semsup' || !c.supervisor) && (!q || nrm(c.nome + ' ' + c.matricula + ' ' + c.funcao).includes(q)))
+  const L = daArea.filter(c => (C.f !== 'pend' || pendenciasCadastro(c).length) && (C.f !== 'semsup' || !c.supervisor) && (C.f !== 'sexo' || (c.dom && c.dom.trabalha && !c.sexo)) && (!q || nrm(c.nome + ' ' + c.matricula + ' ' + c.funcao).includes(q)))
     .sort((a, b) => papelEntrega(a.funcao).localeCompare(papelEntrega(b.funcao)) || a.funcao.localeCompare(b.funcao) || a.nome.localeCompare(b.nome));
   [...C.sel].forEach(x => { if (!daArea.some(c => c.matricula === x)) C.sel.delete(x); });
   const pend = daArea.filter(c => pendenciasCadastro(c).length).length;
@@ -1942,7 +2006,7 @@ function vCadastro(m) {
     return `<div class="cr" data-m="${esc(c.matricula)}"><input type="checkbox" data-cs ${C.sel.has(c.matricula) ? 'checked' : ''} aria-label="Selecionar ${esc(c.nome)}">
       <div class="nm"><b>${esc(c.nome)}</b><small>Matr. ${esc(codigoMatricula(c.matricula))} · ${esc(c.funcao)}${C.area === 'ent' ? ' · <span class="tg2 ' + pe + '">' + PAPEL[pe] + '</span>' : ''}${/trabalhando/i.test(c.situacao) || !c.situacao ? '' : ' · ' + esc(c.situacao)}</small>
         ${pc.length ? `<small class="pd">Falta: ${pc.join(', ')}</small>` : '<small class="okc">✓ completo</small>'}</div>
-      <div class="cf">${campos}${admC ? `<label class="f">Supervisor<select data-k="supervisor">${selOpts(sups, c.supervisor, '— supervisor —')}</select></label>` : ''}</div></div>`;
+      <div class="cf">${campos}<label class="f" title="Para o revezamento de domingo: mulher folga no domingo a cada 15 dias (CLT, art. 386)">Sexo<select data-k="sexo" style="min-width:90px${c.dom && c.dom.trabalha && !c.sexo ? ';border-color:var(--er)' : ''}">${['M', 'F'].map(v => `<option value="${v}" ${c.sexo === v ? 'selected' : ''}>${v === 'M' ? 'Masculino' : 'Feminino'}</option>`).join('')}<option value="" ${c.sexo ? '' : 'selected'}>—</option></select></label>${admC ? `<label class="f">Supervisor<select data-k="supervisor">${selOpts(sups, c.supervisor, '— supervisor —')}</select></label>` : ''}</div></div>`;
   };
   const ns = C.sel.size;
   const hj = hoje(), nomeDe = {}; doRev.forEach(c => { nomeDe[c.matricula] = c.nome; });
@@ -1963,9 +2027,10 @@ function vCadastro(m) {
     <div class="fx">${C.aba === 'col' ? cascataHtml(C, S.cols, Object.assign({ direita: `<label class="busca" style="margin-left:auto">${ic('search')}<input type="search" data-c="q" value="${esc(C.q)}" placeholder="Nome, matrícula ou cargo" aria-label="Buscar"></label>` }, OB))
       : `<div class="fx-row"><div class="cad"><label class="cb"><small>Revenda</small><select data-ff="rev">${revs.map(v => `<option ${v === C.rev ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>${C.aba === 'ferias' ? `<label class="busca" style="margin-left:auto">${ic('search')}<input type="search" data-c="q" value="${esc(C.q)}" placeholder="Nome ou matrícula" aria-label="Buscar"></label>` : ''}</div>`}</div>
     ${C.aba === 'col' ? `
-    <div class="chips" style="padding-top:12px"><button type="button" class="chip" data-cf="pend" aria-pressed="${C.f === 'pend'}"><span class="dot d-ALERTA"></span>Faltando dados <i>${pend}</i></button><button type="button" class="chip" data-cf="todos" aria-pressed="${C.f === 'todos'}">Todos <i>${daArea.length}</i></button>${admC ? `<button type="button" class="chip" data-cf="semsup" aria-pressed="${C.f === 'semsup'}">Sem supervisor <i>${daArea.filter(c => !c.supervisor).length}</i></button>` : ''}</div>
+    <div class="chips" style="padding-top:12px"><button type="button" class="chip" data-cf="pend" aria-pressed="${C.f === 'pend'}"><span class="dot d-ALERTA"></span>Faltando dados <i>${pend}</i></button><button type="button" class="chip" data-cf="todos" aria-pressed="${C.f === 'todos'}">Todos <i>${daArea.length}</i></button><button type="button" class="chip" data-cf="sexo" aria-pressed="${C.f === 'sexo'}" title="Para o revezamento de domingo: mulher folga no domingo a cada 15 dias">☀️ Trabalha domingo sem sexo <i>${daArea.filter(c => c.dom && c.dom.trabalha && !c.sexo).length}</i></button>${admC ? `<button type="button" class="chip" data-cf="semsup" aria-pressed="${C.f === 'semsup'}">Sem supervisor <i>${daArea.filter(c => !c.supervisor).length}</i></button>` : ''}</div>
     <div class="acts">${ns ? `<b>${ns} selecionado${ns > 1 ? 's' : ''}</b>
         ${(C.area === 'outro' || /^p_/.test(C.area)) ? '' : C.area === 'arm' ? `<select data-b="turno">${selOpts(turnos, '', 'Turno…')}</select>` : `<select data-b="lotacao">${selOpts(pontos, '', 'Sede / ponto…')}</select><select data-b="tipoMot">${selOpts(tipos, '', 'Rota / puxador…')}</select>`}
+        <select data-b="sexo"><option value="">Sexo…</option><option value="M">Masculino</option><option value="F">Feminino</option></select>
         ${admC ? `<select data-b="supervisor">${selOpts(sups, '', 'Supervisor…')}</select>` : ''}
         <button type="button" class="btn sm dk" data-bapl>Aplicar aos ${ns}</button><button type="button" class="btn sm" data-blimpa>Limpar</button><span class="sp"></span>${admC ? `<button type="button" class="btn sm er" data-brem>Desligar ${ns}</button>` : ''}`
       : `<button type="button" class="btn sm" data-btodos>Selecionar os ${L.length} da lista</button><span class="hint">Selecione vários para preencher de uma vez, ou escolha direto em cada linha (salva na hora).</span>`}</div>
@@ -2222,7 +2287,7 @@ function detalheProp(p, c) {
   if (p.tipo === 'ajuste') {
     const aj = Object.assign({}, c ? ajustesDe(c.matricula) : {}), atual = c ? diaEfetivo(c.escala, d.data, feriasDe(c.matricula), feriadosDe(c.revenda), aj) : null;
     if (d.tipoDia) aj[d.data] = { tipo: d.tipoDia, ent: d.ent, sai: d.sai, int: d.int }; else delete aj[d.data];
-    const v = c ? validarSemanaReal(semanaEfetiva(c.escala, inicioSemana(d.data), feriasDe(c.matricula), feriadosDe(c.revenda), aj), { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }) : null;
+    const v = c ? validarSemanaReal(semanaEfetiva(c.escala, semanaConferencia(d.data), feriasDe(c.matricula), feriadosDe(c.revenda), aj), { tele: c.tele, cfg: S.cfg, entrega: ehEntregaCampo(c) }) : null;
     const txt = x => !x || x.tipo === 'N' ? 'sem escala' : x.tipo === 'T' ? `trabalho ${esc(x.ent)}–${esc(x.sai)}` : x.tipo === 'FER' ? 'férias' : 'folga';
     return `<div class="pp-t"><b>Só o dia ${DIAS_SEMANA[diaSemanaIso(d.data)].toLowerCase()}, ${dataBr(d.data)}</b>${v ? `<span class="pill p-${v.status}">${v.status === 'OK' ? 'semana dentro das regras' : v.status === 'ALERTA' ? 'semana com alerta' : 'semana com erro'}</span>` : ''}</div>
       <div class="pp-dia"><span>Hoje: <b>${txt(atual)}</b></span><span class="ar">→</span><span>Proposta: <b>${d.tipoDia ? txt({ tipo: d.tipoDia, ent: d.ent, sai: d.sai }) + (d.tipoDia === 'T' ? ' · intervalo ' + minParaHm(+d.int || 0) : '') : 'voltar ao padrão semanal'}</b></span></div>`;

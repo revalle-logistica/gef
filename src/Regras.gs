@@ -154,7 +154,7 @@ function validarEscala(esc, ctx) {
   if (dias.length === 7 && (trab !== 5 || folgas !== 2))
     add('erro', 'A escala 5x2 precisa de 5 dias de trabalho e 2 folgas. Hoje: ' + trab + ' de trabalho e ' + folgas + ' de folga.');
   if (dias[6] && dias[6].tipo === 'T')
-    add('info', 'Trabalha no domingo: o descanso precisa cair num domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º). O DP confere o revezamento.');
+    add('info', 'Trabalha no domingo: precisa de revezamento, com folga num domingo pelo menos 1 vez a cada 3 semanas (mulher: a cada 2 semanas). O GEF confere as datas.');
 
   var limite = tele ? Math.min(P.semanal, horasCfgMin(cfg.TELE_SEMANAL, 2160)) : P.semanal;
   if (total > limite) add('erro', 'Total semanal de ' + minParaHm(total) + ' passa do limite de ' + minParaHm(limite) + (tele ? ' (teleatendimento).' : ' (' + P.fase + ').'));
@@ -456,6 +456,75 @@ function validarSemanaReal(sem, ctx) {
   var e = v.msgs.some(function (m) { return m.nivel === 'erro'; }), a = v.msgs.some(function (m) { return m.nivel === 'alerta'; });
   v.status = e ? 'ERRO' : a ? 'ALERTA' : 'OK';
   return v;
+}
+
+/* ---------------- revezamento de domingo ---------------- */
+/** A semana de conferência das 2 folgas vai de segunda a domingo. */
+function semanaConferencia(iso) { return segundaDaSemana(iso); }
+/** Máximo de domingos seguidos de trabalho: homem 2 (folga no domingo 1 vez a cada 3 semanas, Lei 10.101/2000, art. 6º);
+ *  mulher 1 (folga no domingo a cada 15 dias, CLT, art. 386). Sexo em branco segue a regra geral. */
+function maxDomingosSeguidos(sexo) { return /^f/i.test(String(sexo || '').trim()) ? 1 : 2; }
+/** Janela conferida a partir de hoje: da segunda desta semana até DOMINGO_SEMANAS semanas à frente (padrão 9). */
+function janelaDomingo(hoje, cfg) {
+  var ini = segundaDaSemana(hoje), n = Math.min(26, Math.max(3, parseInt(cfg && cfg.DOMINGO_SEMANAS, 10) || 9));
+  return { ini: ini, fim: isoMaisDias(ini, 7 * n - 1) };
+}
+/** Primeiro domingo em ou depois de iso. */
+function domingoDe(iso) { return isoMaisDias(iso, 6 - diaSemanaIso(iso)); }
+/**
+ * Confere (ou monta, se montar=true) o revezamento de domingo entre ini e fim.
+ * Domingo de folga ou de férias zera a contagem; dia sem escala também.
+ * Montar: o domingo que estoura vira folga e uma folga de segunda a sábado da mesma semana vira trabalho,
+ * com o horário do domingo; só troca se a semana continuar dentro das regras.
+ * Retorna {max, trabalha (domingos trabalhados), erros:[{data, seguidos}], trocas:[{data,tipo,ent,sai,int}], falhas:[{data, motivo}]}.
+ */
+function revezamentoDomingo(esc, ini, fim, ferias, feriados, ajustes, sexo, ctx, montar) {
+  var max = maxDomingosSeguidos(sexo), aj = {}, k;
+  for (k in (ajustes || {})) aj[k] = ajustes[k];
+  var d0 = domingoDe(ini), seq = 0, r = { max: max, trabalha: 0, erros: [], trocas: [], falhas: [] };
+  var cx = { tele: ctx && ctx.tele, cfg: (ctx && ctx.cfg) || {}, entrega: ctx && ctx.entrega };
+  var stSem = function (seg, a) { var v = validarSemanaReal(semanaEfetiva(esc, seg, ferias, feriados, a), cx); return v ? v.status : ''; };
+  for (var s = isoMaisDias(d0, -7 * max); s <= fim; s = isoMaisDias(s, 7)) {
+    var x = diaEfetivo(esc, s, ferias, feriados, aj);
+    if (x.tipo !== 'T') { seq = 0; continue; }
+    if (s >= d0) r.trabalha++;
+    if (seq < max || s < d0) { seq++; continue; }
+    if (!montar) { seq++; r.erros.push({ data: s, seguidos: seq }); continue; }
+    var seg = isoMaisDias(s, -6), prox = isoMaisDias(seg, 7), cands = [];
+    for (var i = 5; i >= 0; i--) {
+      var dt = isoMaisDias(seg, i);
+      if (dt < ini) continue;
+      var y = diaEfetivo(esc, dt, ferias, feriados, aj);
+      if (y.tipo === 'F') cands.push({ dt: dt, fer: !!y.feriado });
+    }
+    cands.sort(function (a, b) { return (a.fer ? 1 : 0) - (b.fer ? 1 : 0); });
+    var antesProx = stSem(prox, aj), feito = null;
+    for (var j = 0; j < cands.length && !feito; j++) {
+      var a2 = {}; for (k in aj) a2[k] = aj[k];
+      a2[s] = { tipo: 'F' };
+      a2[cands[j].dt] = { tipo: 'T', ent: x.ent, sai: x.sai, int: +x.int || 0 };
+      if (stSem(seg, a2) === 'ERRO') continue;
+      if (antesProx !== 'ERRO' && stSem(prox, a2) === 'ERRO') continue;
+      feito = { dt: cands[j].dt, aj: a2 };
+    }
+    if (!feito) { seq++; r.falhas.push({ data: s, motivo: cands.length ? 'trocar a folga deixa a semana fora das regras' : 'não há folga de segunda a sábado nessa semana para trocar' }); r.erros.push({ data: s, seguidos: seq }); continue; }
+    aj = feito.aj; seq = 0; r.trabalha--;
+    r.trocas.push({ data: s, tipo: 'F', ent: '', sai: '', int: 0 }, { data: feito.dt, tipo: 'T', ent: x.ent, sai: x.sai, int: +x.int || 0 });
+  }
+  return r;
+}
+/** Mensagem do revezamento de domingo para a caixa de regras. */
+function msgsDomingo(r, sexo) {
+  var out = [], br = function (d) { return d.slice(8, 10) + '/' + d.slice(5, 7); };
+  if (r.erros.length) {
+    var mulher = r.max === 1;
+    out.push({ nivel: 'erro', texto: 'Revezamento de domingo: ' + (r.erros.length === 1 ? 'no domingo ' : 'nos domingos ') + r.erros.map(function (e) { return br(e.data); }).join(', ') +
+      ' passa de ' + r.max + (r.max === 1 ? ' domingo seguido' : ' domingos seguidos') + ' de trabalho. ' + (mulher ? 'Mulher precisa folgar no domingo a cada 15 dias (CLT, art. 386).' : 'A folga precisa cair num domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º).') +
+      ' Use “Montar revezamento de domingo”.' });
+  }
+  if (r.trabalha && !String(sexo || '').trim())
+    out.push({ nivel: 'alerta', texto: 'Trabalha no domingo e o sexo não está no Cadastro: para mulher o domingo de folga é a cada 15 dias (CLT, art. 386). Preencha em Cadastro.' });
+  return out;
 }
 
 /* ---------------- trava da escala por ciclo de 2 meses ---------------- */

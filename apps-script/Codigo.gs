@@ -20,7 +20,7 @@ const ABAS = {
   Usuarios: ['id', 'nome', 'login', 'telefone', 'senhaHash', 'salt', 'perfil', 'status', 'revendas', 'setores', 'criadoEm', 'aprovadoPor', 'aprovadoEm', 'ultimoAcesso', 'email'],
   FeriasSolic: ['id', 'periodo', 'matricula', 'nome', 'revenda', 'de', 'para', 'motivo', 'chamado', 'status', 'pedidoPor', 'pedidoPorLogin', 'pedidoEm', 'decididoPor', 'decididoEm', 'obsDecisao'],
   Propostas: ['id', 'matricula', 'tipo', 'dados', 'obs', 'status', 'criadoPor', 'criadoPorNome', 'criadoEm', 'decididoPor', 'decididoEm', 'motivo'],
-  Colaboradores: ['matricula', 'nome', 'funcao', 'revenda', 'setor', 'lotacao', 'turno', 'situacao', 'teleatendimento', 'ativo', 'atualizadoEm', 'tipoMot', 'supervisor', 'departamento', 'admissao'],
+  Colaboradores: ['matricula', 'nome', 'funcao', 'revenda', 'setor', 'lotacao', 'turno', 'situacao', 'teleatendimento', 'ativo', 'atualizadoEm', 'tipoMot', 'supervisor', 'departamento', 'admissao', 'sexo'],
   Escalas: ['matricula', 'vigencia', 'dias', 'status', 'total', 'msgs', 'atualizadoPor', 'atualizadoEm', 'ate'],
   Ferias: ['id', 'matricula', 'inicio', 'fim', 'obs', 'criadoPor', 'criadoEm'],
   Feriados: ['id', 'revenda', 'data', 'descricao', 'criadoPor', 'criadoEm', 'tipo', 'validacao', 'contaAlerta', 'obs', 'origem'],
@@ -102,7 +102,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal, semanaConferencia, maxDomingosSeguidos, janelaDomingo, domingoDe, revezamentoDomingo, msgsDomingo].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -154,6 +154,7 @@ function rotas_() {
   importarFerias: { f: importarFerias_, admin: true, dp: true },
   salvarAjuste: { f: salvarAjuste_ },
   salvarAjustesLote: { f: salvarAjustesLote_ },
+  revezamentoDomingo: { f: revezamentoDomingo_ },
   replicarSemana: { f: replicarSemana_ },
   liberarEdicao: { f: liberarEdicao_, admin: true, dp: true },
   pedirLiberacao: { f: pedirLiberacao_ },
@@ -288,7 +289,7 @@ function uniq_(a) { return Array.from(new Set(a.filter(String))).sort(); }
 var LEITURA_OK_ = { historicoColab: 1, carregar: 1, logout: 1, trocarSenha: 1, exportPdf: 1, feriasDados: 1 };
 function veTudo_(u) { return u.perfil === 'ADMIN' || u.perfil === 'DP'; }
 /** Ações de escala/férias/QLP que o DP não faz (ele só consulta). */
-var SO_ADMIN_SUP_ = { confirmarCiclo: 1, liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
+var SO_ADMIN_SUP_ = { confirmarCiclo: 1, liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, revezamentoDomingo: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
 function podeVer_(u, c) {
   if (veTudo_(u)) return true;
   if (u.perfil === 'ANALISTA' || u.perfil === 'LEITURA') {
@@ -338,7 +339,7 @@ function carregar_(u) {
     const e = esc[c.matricula];
     return {
       matricula: c.matricula, nome: c.nome, funcao: c.funcao, revenda: c.revenda, setor: c.setor,
-      lotacao: c.lotacao, turno: c.turno, tipoMot: c.tipoMot, supervisor: c.supervisor, departamento: c.departamento,
+      lotacao: c.lotacao, turno: c.turno, tipoMot: c.tipoMot, supervisor: c.supervisor, departamento: c.departamento, sexo: c.sexo || '',
       situacao: c.situacao, admissao: c.admissao, tele: c.teleatendimento === 'S',
       escala: e || null
     };
@@ -1019,7 +1020,8 @@ function removerFeriado_(u, d) {
 /** Preenche os campos de cadastro em lote. d = {matriculas:[...], campos:{turno?, lotacao?, tipoMot?, supervisor?}} */
 function classificar_(u, d) {
   const mats = (d.matriculas || []).map(String), campos = d.campos || {};
-  const ok = ['turno', 'lotacao', 'tipoMot', 'supervisor'].filter(function (k) { return Object.prototype.hasOwnProperty.call(campos, k); });
+  if (Object.prototype.hasOwnProperty.call(campos, 'sexo')) { campos.sexo = String(campos.sexo || '').trim().toUpperCase().slice(0, 1); if (campos.sexo && campos.sexo !== 'M' && campos.sexo !== 'F') throw new Error('Sexo inválido.'); }
+  const ok = ['turno', 'lotacao', 'tipoMot', 'supervisor', 'sexo'].filter(function (k) { return Object.prototype.hasOwnProperty.call(campos, k); });
   if (!mats.length || !ok.length) throw new Error('Nada para salvar.');
   const adm = veTudo_(u);
   if (!adm && ok.indexOf('supervisor') >= 0) throw new Error('Só o administrador ou o DP vinculam o supervisor ao colaborador.');
@@ -1292,11 +1294,13 @@ function liberarDP_(u, d) {
     const esc = escalasPorMatricula_(), regs = ler_('Escalas'), stEsc = {};
     regs.forEach(function (r) { if (r.status === 'ERRO') stEsc[r.matricula] = 'ERRO'; });
     const libs = ler_('LiberacoesDP'), idx = {}; libs.forEach(function (l, i) { idx[l.matricula] = i; });
-    const quando = agora_(), res = { liberados: 0, comErro: 0, semEscala: 0 };
+    const quando = agora_(), res = { liberados: 0, comErro: 0, semEscala: 0, domingo: [] };
+    const dom = errosDomingo_(mats.filter(function (m) { return esc[m]; }), cols, esc);
     mats.forEach(function (m) {
       const c = cols[m]; if (!c || c.ativo === 'N' || !podeVer_(u, c)) return;
       if (!esc[m]) { res.semEscala++; return; }
       if (stEsc[m]) { res.comErro++; return; }
+      if (dom[m]) { res.comErro++; res.domingo.push(c.nome); return; }
       const o = idx[m] != null ? libs[idx[m]] : null, ass = assinaturaEscala(esc[m]);
       const novo = { matricula: m, assinatura: ass, liberadoPor: u.nome, liberadoEm: quando, vistoAssinatura: o ? o.vistoAssinatura : '', vistoPor: o ? o.vistoPor : '', vistoEm: o ? o.vistoEm : '', escala: JSON.stringify(esc[m].periodos || []) };
       if (o) libs[idx[m]] = novo; else { idx[m] = libs.length; libs.push(novo); }
@@ -1311,6 +1315,62 @@ function liberarDP_(u, d) {
       if (fechou.length) { lc.valor = JSON.stringify(ol); gravarLinha_('Config', lc); log_(u, '', 'trava da escala voltou', fechou.length + ' colaborador(es) liberado(s) ao DP'); }
     }
     res.libs = {}; mats.forEach(function (m) { const o = idx[m] != null ? libs[idx[m]] : null; if (o) res.libs[m] = { assinatura: o.assinatura, por: o.liberadoPor, em: o.liberadoEm, visto: o.vistoAssinatura, vistoPor: o.vistoPor, vistoEm: o.vistoEm }; });
+    return res;
+  });
+}
+/** Quem estoura o revezamento de domingo na janela conferida (hoje até DOMINGO_SEMANAS à frente). Retorna {matricula: [erros]}. */
+function errosDomingo_(mats, cols, esc) {
+  const out = {}; if (!mats.length) return out;
+  const cfg = cfg_(), jn = janelaDomingo(hoje_(), cfg), quer = {};
+  mats.forEach(function (m) { quer[m] = 1; });
+  const aj = {}, fer = {}, fds = {};
+  ler_('Ajustes').forEach(function (a) { if (quer[a.matricula]) (aj[a.matricula] = aj[a.matricula] || {})[a.data] = { tipo: a.tipo, ent: a.ent, sai: a.sai, int: +a.int || 0 }; });
+  ler_('Ferias').forEach(function (f) { if (quer[f.matricula]) (fer[f.matricula] = fer[f.matricula] || []).push({ inicio: String(f.inicio || ''), fim: String(f.fim || '') }); });
+  ler_('Feriados').forEach(function (f) { (fds[f.revenda] = fds[f.revenda] || []).push(f); });
+  mats.forEach(function (m) {
+    const c = cols[m]; if (!c || !esc[m]) return;
+    const r = revezamentoDomingo(esc[m], jn.ini, jn.fim, fer[m] || [], fds[c.revenda] || [], aj[m] || {}, c.sexo, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c) }, false);
+    if (r.erros.length) out[m] = r.erros;
+  });
+  return out;
+}
+/**
+ * Monta o revezamento de domingo: o domingo que estoura vira folga e uma folga da mesma semana (segunda a sábado) vira trabalho.
+ * d = {matriculas, ini, fim}. Grava as trocas de dia e devolve {ajustes:[...], feitos, falhas:[{nome, datas}]}.
+ */
+function revezamentoDomingo_(u, d) {
+  const mats = (d.matriculas || []).map(String), ini = dataOk_(d.ini, 'início'), fim = dataOk_(d.fim, 'fim');
+  if (!mats.length) throw new Error('Selecione ao menos um colaborador.');
+  if (fim < ini) throw new Error('O fim vem antes do início.');
+  if (fim > isoMaisDias(ini, 7 * 26)) throw new Error('Monte no máximo 6 meses por vez.');
+  return comLock_(function () {
+    const cfg = cfg_(), cols = {}; ler_('Colaboradores').forEach(function (c) { cols[c.matricula] = c; });
+    const todas = ler_('Escalas'), esc = escalasPorMatricula_(), lst = ler_('Ajustes'), fer = {}, fds = {};
+    ler_('Ferias').forEach(function (f) { (fer[f.matricula] = fer[f.matricula] || []).push({ inicio: String(f.inicio || ''), fim: String(f.fim || '') }); });
+    ler_('Feriados').forEach(function (f) { (fds[f.revenda] = fds[f.revenda] || []).push(f); });
+    const res = { ajustes: [], feitos: 0, domingos: 0, falhas: [] }, quando = agora_();
+    let novos = lst;
+    mats.forEach(function (m) {
+      const c = cols[m];
+      if (!c || c.ativo === 'N' || !podeVer_(u, c)) { res.falhas.push({ nome: c ? c.nome : m, motivo: 'Sem acesso ou inativo.' }); return; }
+      if (!esc[m]) { res.falhas.push({ nome: c.nome, motivo: 'Sem escala cadastrada.' }); return; }
+      const aj = {}; novos.forEach(function (a) { if (a.matricula === m) aj[a.data] = { tipo: a.tipo, ent: a.ent, sai: a.sai, int: +a.int || 0 }; });
+      const r = revezamentoDomingo(esc[m], ini, fim, fer[m] || [], fds[c.revenda] || [], aj, c.sexo, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c) }, true);
+      if (r.trocas.length) {
+        const tv = travaEscala_(u, c, r.trocas.map(function (t) { return t.data; }), todas, cfg);
+        if (tv) { res.falhas.push({ nome: c.nome, motivo: tv }); return; }
+        const datas = {}; r.trocas.forEach(function (t) { datas[t.data] = 1; });
+        novos = novos.filter(function (a) { return !(a.matricula === m && datas[a.data]); });
+        r.trocas.forEach(function (t) {
+          novos.push({ matricula: m, data: t.data, tipo: t.tipo, ent: t.ent || '', sai: t.sai || '', int: t.tipo === 'T' ? t.int : '', por: u.nome, em: quando });
+          res.ajustes.push({ matricula: m, data: t.data, tipo: t.tipo, ent: t.ent || '', sai: t.sai || '', int: +t.int || 0 });
+        });
+        res.feitos++; res.domingos += r.trocas.length / 2;
+        log_(u, m, 'revezamento de domingo', ini + ' a ' + fim + ' · ' + (r.trocas.length / 2) + ' domingo(s) de folga');
+      }
+      if (r.falhas.length) res.falhas.push({ nome: c.nome, motivo: 'Não deu para trocar ' + r.falhas.map(function (f) { return f.data.split('-').reverse().slice(0, 2).join('/'); }).join(', ') + ': ' + r.falhas[0].motivo + '. Ajuste esses dias à mão.' });
+    });
+    if (res.ajustes.length) gravarTudo_('Ajustes', novos);
     return res;
   });
 }
@@ -2807,7 +2867,7 @@ function validarEscala(esc, ctx) {
   if (dias.length === 7 && (trab !== 5 || folgas !== 2))
     add('erro', 'A escala 5x2 precisa de 5 dias de trabalho e 2 folgas. Hoje: ' + trab + ' de trabalho e ' + folgas + ' de folga.');
   if (dias[6] && dias[6].tipo === 'T')
-    add('info', 'Trabalha no domingo: o descanso precisa cair num domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º). O DP confere o revezamento.');
+    add('info', 'Trabalha no domingo: precisa de revezamento, com folga num domingo pelo menos 1 vez a cada 3 semanas (mulher: a cada 2 semanas). O GEF confere as datas.');
 
   var limite = tele ? Math.min(P.semanal, horasCfgMin(cfg.TELE_SEMANAL, 2160)) : P.semanal;
   if (total > limite) add('erro', 'Total semanal de ' + minParaHm(total) + ' passa do limite de ' + minParaHm(limite) + (tele ? ' (teleatendimento).' : ' (' + P.fase + ').'));
@@ -3109,6 +3169,75 @@ function validarSemanaReal(sem, ctx) {
   var e = v.msgs.some(function (m) { return m.nivel === 'erro'; }), a = v.msgs.some(function (m) { return m.nivel === 'alerta'; });
   v.status = e ? 'ERRO' : a ? 'ALERTA' : 'OK';
   return v;
+}
+
+/* ---------------- revezamento de domingo ---------------- */
+/** A semana de conferência das 2 folgas vai de segunda a domingo. */
+function semanaConferencia(iso) { return segundaDaSemana(iso); }
+/** Máximo de domingos seguidos de trabalho: homem 2 (folga no domingo 1 vez a cada 3 semanas, Lei 10.101/2000, art. 6º);
+ *  mulher 1 (folga no domingo a cada 15 dias, CLT, art. 386). Sexo em branco segue a regra geral. */
+function maxDomingosSeguidos(sexo) { return /^f/i.test(String(sexo || '').trim()) ? 1 : 2; }
+/** Janela conferida a partir de hoje: da segunda desta semana até DOMINGO_SEMANAS semanas à frente (padrão 9). */
+function janelaDomingo(hoje, cfg) {
+  var ini = segundaDaSemana(hoje), n = Math.min(26, Math.max(3, parseInt(cfg && cfg.DOMINGO_SEMANAS, 10) || 9));
+  return { ini: ini, fim: isoMaisDias(ini, 7 * n - 1) };
+}
+/** Primeiro domingo em ou depois de iso. */
+function domingoDe(iso) { return isoMaisDias(iso, 6 - diaSemanaIso(iso)); }
+/**
+ * Confere (ou monta, se montar=true) o revezamento de domingo entre ini e fim.
+ * Domingo de folga ou de férias zera a contagem; dia sem escala também.
+ * Montar: o domingo que estoura vira folga e uma folga de segunda a sábado da mesma semana vira trabalho,
+ * com o horário do domingo; só troca se a semana continuar dentro das regras.
+ * Retorna {max, trabalha (domingos trabalhados), erros:[{data, seguidos}], trocas:[{data,tipo,ent,sai,int}], falhas:[{data, motivo}]}.
+ */
+function revezamentoDomingo(esc, ini, fim, ferias, feriados, ajustes, sexo, ctx, montar) {
+  var max = maxDomingosSeguidos(sexo), aj = {}, k;
+  for (k in (ajustes || {})) aj[k] = ajustes[k];
+  var d0 = domingoDe(ini), seq = 0, r = { max: max, trabalha: 0, erros: [], trocas: [], falhas: [] };
+  var cx = { tele: ctx && ctx.tele, cfg: (ctx && ctx.cfg) || {}, entrega: ctx && ctx.entrega };
+  var stSem = function (seg, a) { var v = validarSemanaReal(semanaEfetiva(esc, seg, ferias, feriados, a), cx); return v ? v.status : ''; };
+  for (var s = isoMaisDias(d0, -7 * max); s <= fim; s = isoMaisDias(s, 7)) {
+    var x = diaEfetivo(esc, s, ferias, feriados, aj);
+    if (x.tipo !== 'T') { seq = 0; continue; }
+    if (s >= d0) r.trabalha++;
+    if (seq < max || s < d0) { seq++; continue; }
+    if (!montar) { seq++; r.erros.push({ data: s, seguidos: seq }); continue; }
+    var seg = isoMaisDias(s, -6), prox = isoMaisDias(seg, 7), cands = [];
+    for (var i = 5; i >= 0; i--) {
+      var dt = isoMaisDias(seg, i);
+      if (dt < ini) continue;
+      var y = diaEfetivo(esc, dt, ferias, feriados, aj);
+      if (y.tipo === 'F') cands.push({ dt: dt, fer: !!y.feriado });
+    }
+    cands.sort(function (a, b) { return (a.fer ? 1 : 0) - (b.fer ? 1 : 0); });
+    var antesProx = stSem(prox, aj), feito = null;
+    for (var j = 0; j < cands.length && !feito; j++) {
+      var a2 = {}; for (k in aj) a2[k] = aj[k];
+      a2[s] = { tipo: 'F' };
+      a2[cands[j].dt] = { tipo: 'T', ent: x.ent, sai: x.sai, int: +x.int || 0 };
+      if (stSem(seg, a2) === 'ERRO') continue;
+      if (antesProx !== 'ERRO' && stSem(prox, a2) === 'ERRO') continue;
+      feito = { dt: cands[j].dt, aj: a2 };
+    }
+    if (!feito) { seq++; r.falhas.push({ data: s, motivo: cands.length ? 'trocar a folga deixa a semana fora das regras' : 'não há folga de segunda a sábado nessa semana para trocar' }); r.erros.push({ data: s, seguidos: seq }); continue; }
+    aj = feito.aj; seq = 0; r.trabalha--;
+    r.trocas.push({ data: s, tipo: 'F', ent: '', sai: '', int: 0 }, { data: feito.dt, tipo: 'T', ent: x.ent, sai: x.sai, int: +x.int || 0 });
+  }
+  return r;
+}
+/** Mensagem do revezamento de domingo para a caixa de regras. */
+function msgsDomingo(r, sexo) {
+  var out = [], br = function (d) { return d.slice(8, 10) + '/' + d.slice(5, 7); };
+  if (r.erros.length) {
+    var mulher = r.max === 1;
+    out.push({ nivel: 'erro', texto: 'Revezamento de domingo: ' + (r.erros.length === 1 ? 'no domingo ' : 'nos domingos ') + r.erros.map(function (e) { return br(e.data); }).join(', ') +
+      ' passa de ' + r.max + (r.max === 1 ? ' domingo seguido' : ' domingos seguidos') + ' de trabalho. ' + (mulher ? 'Mulher precisa folgar no domingo a cada 15 dias (CLT, art. 386).' : 'A folga precisa cair num domingo pelo menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º).') +
+      ' Use “Montar revezamento de domingo”.' });
+  }
+  if (r.trabalha && !String(sexo || '').trim())
+    out.push({ nivel: 'alerta', texto: 'Trabalha no domingo e o sexo não está no Cadastro: para mulher o domingo de folga é a cada 15 dias (CLT, art. 386). Preencha em Cadastro.' });
+  return out;
 }
 
 /* ---------------- trava da escala por ciclo de 2 meses ---------------- */
