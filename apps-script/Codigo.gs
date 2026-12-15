@@ -696,7 +696,7 @@ function decidirLiberacao_(u, d) {
  * vigOrig: ao editar um período existente, ele sai antes de gravar o novo.
  */
 function gravaEscala_(u, c, esc, cfg, todas, vigOrig) {
-  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula), hoje: hoje_() });
+  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula), feriados: ler_('Feriados').filter(function (f) { return f.revenda === c.revenda; }), hoje: hoje_() });
   if (val.status === 'ERRO' && String(cfg.BLOQUEAR_ERRO).toUpperCase() === 'S') return { gravou: false, val: val };
   const o = {
     matricula: c.matricula, vigencia: esc.vigencia, ate: esc.ate || '', dias: JSON.stringify(esc.dias),
@@ -912,6 +912,10 @@ function salvarFerias_(u, d) {
   const ch = pfChaveCol_(c.revenda, codigoMatricula(c.matricula)), ano = ini.slice(0, 4);
   if (pfLista_().some(function (p) { return pfChaveCol_(p.revenda, p.codigo) === ch && p.ano === ano && p.origem !== 'gozado'; }))
     throw new Error('Esta pessoa tem férias de ' + ano + ' no módulo Férias. Programe por lá (menu Férias → Programar) para a escala e o módulo ficarem iguais.');
+  for (let k = 0; k < 3; k++) {
+    const dt = isoMaisDias(ini, k), fr = ler_('Feriados').filter(function (f) { return f.revenda === c.revenda && f.data === dt && feriadoConta(f); })[0];
+    if (fr) throw new Error('As férias não podem começar ' + (k ? (k === 1 ? 'na véspera' : '2 dias antes') + ' do feriado ' : 'no feriado ') + fr.descricao + ' (' + dataBr_(dt) + '), CLT art. 134, §3º. Escolha outro dia de início.');
+  }
   return comLock_(function () {
     const choque = ler_('Ferias').filter(function (f) { return f.matricula === c.matricula && f.inicio <= fim && ini <= f.fim; })[0];
     if (choque) throw new Error('Já existe férias nesse período (' + dataBr_(choque.inicio) + ' a ' + dataBr_(choque.fim) + ').');
@@ -2922,6 +2926,16 @@ function validarEscala(esc, ctx) {
       b.dias.map(function (i, k) { return (k === 2 ? 'nem ' : '') + artDia_(i); }).join(', ').replace(', nem', ' nem') +
       ', porque as férias não podem começar no dia da folga nem nos 2 dias antes dela (CLT, art. 134, §3º). Mude a folga ' +
       ruins.map(function (i) { return artDia_(i).replace(/^na /, 'da ').replace(/^no /, 'do '); }).join(' e ') + ' ou crie um período só para o mês das férias.');
+  });
+  // CLT, art. 134, §3º: também não podem começar no feriado nem nos 2 dias antes dele (feriados da revenda que contam no alerta).
+  if (ctx.feriados && ctx.feriados.length) bloqueiosFerias(esc, ctx.ferias, ctx.feriasAte || limiteFerias(ctx.hoje)).forEach(function (b) {
+    for (var k = 0; k < 3; k++) {
+      var dt = isoMaisDias(b.inicio, k), fr = ctx.feriados.filter(function (f) { return f.data === dt && feriadoConta(f); })[0];
+      if (!fr) continue;
+      var p1 = b.inicio.split('-'), p2 = dt.split('-');
+      add('alerta', 'Férias começam em ' + p1[2] + '/' + p1[1] + (k ? ', ' + (k === 1 ? 'véspera' : '2 dias antes') + ' do feriado ' : ', no feriado ') + (fr.descricao || '') + ' (' + p2[2] + '/' + p2[1] + '). As férias não podem começar no feriado nem nos 2 dias antes dele (CLT, art. 134, §3º): mude o início das férias na aba Férias.');
+      break;
+    }
   });
   if (noturno) add('info', 'Há trabalho entre 22h e 5h: hora noturna reduzida e adicional noturno são calculados pelo DP.');
   if (tele) add('info', 'Teleatendimento: garantir as pausas da NR-17 (Anexo II) dentro da jornada.');

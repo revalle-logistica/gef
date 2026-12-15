@@ -210,6 +210,16 @@ function validarEscala(esc, ctx) {
       ', porque as férias não podem começar no dia da folga nem nos 2 dias antes dela (CLT, art. 134, §3º). Mude a folga ' +
       ruins.map(function (i) { return artDia_(i).replace(/^na /, 'da ').replace(/^no /, 'do '); }).join(' e ') + ' ou crie um período só para o mês das férias.');
   });
+  // CLT, art. 134, §3º: também não podem começar no feriado nem nos 2 dias antes dele (feriados da revenda que contam no alerta).
+  if (ctx.feriados && ctx.feriados.length) bloqueiosFerias(esc, ctx.ferias, ctx.feriasAte || limiteFerias(ctx.hoje)).forEach(function (b) {
+    for (var k = 0; k < 3; k++) {
+      var dt = isoMaisDias(b.inicio, k), fr = ctx.feriados.filter(function (f) { return f.data === dt && feriadoConta(f); })[0];
+      if (!fr) continue;
+      var p1 = b.inicio.split('-'), p2 = dt.split('-');
+      add('alerta', 'Férias começam em ' + p1[2] + '/' + p1[1] + (k ? ', ' + (k === 1 ? 'véspera' : '2 dias antes') + ' do feriado ' : ', no feriado ') + (fr.descricao || '') + ' (' + p2[2] + '/' + p2[1] + '). As férias não podem começar no feriado nem nos 2 dias antes dele (CLT, art. 134, §3º): mude o início das férias na aba Férias.');
+      break;
+    }
+  });
   if (noturno) add('info', 'Há trabalho entre 22h e 5h: hora noturna reduzida e adicional noturno são calculados pelo DP.');
   if (tele) add('info', 'Teleatendimento: garantir as pausas da NR-17 (Anexo II) dentro da jornada.');
 

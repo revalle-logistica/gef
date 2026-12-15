@@ -149,7 +149,7 @@ function decidirLiberacao_(u, d) {
  * vigOrig: ao editar um período existente, ele sai antes de gravar o novo.
  */
 function gravaEscala_(u, c, esc, cfg, todas, vigOrig) {
-  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula), hoje: hoje_() });
+  const val = validarEscala({ vigencia: esc.vigencia, ate: esc.ate || '', dias: esc.dias }, { tele: c.teleatendimento === 'S', cfg: cfg, entrega: ehEntregaCampo(c), ferias: ferias_(c.matricula), feriados: ler_('Feriados').filter(function (f) { return f.revenda === c.revenda; }), hoje: hoje_() });
   if (val.status === 'ERRO' && String(cfg.BLOQUEAR_ERRO).toUpperCase() === 'S') return { gravou: false, val: val };
   const o = {
     matricula: c.matricula, vigencia: esc.vigencia, ate: esc.ate || '', dias: JSON.stringify(esc.dias),
@@ -365,6 +365,10 @@ function salvarFerias_(u, d) {
   const ch = pfChaveCol_(c.revenda, codigoMatricula(c.matricula)), ano = ini.slice(0, 4);
   if (pfLista_().some(function (p) { return pfChaveCol_(p.revenda, p.codigo) === ch && p.ano === ano && p.origem !== 'gozado'; }))
     throw new Error('Esta pessoa tem férias de ' + ano + ' no módulo Férias. Programe por lá (menu Férias → Programar) para a escala e o módulo ficarem iguais.');
+  for (let k = 0; k < 3; k++) {
+    const dt = isoMaisDias(ini, k), fr = ler_('Feriados').filter(function (f) { return f.revenda === c.revenda && f.data === dt && feriadoConta(f); })[0];
+    if (fr) throw new Error('As férias não podem começar ' + (k ? (k === 1 ? 'na véspera' : '2 dias antes') + ' do feriado ' : 'no feriado ') + fr.descricao + ' (' + dataBr_(dt) + '), CLT art. 134, §3º. Escolha outro dia de início.');
+  }
   return comLock_(function () {
     const choque = ler_('Ferias').filter(function (f) { return f.matricula === c.matricula && f.inicio <= fim && ini <= f.fim; })[0];
     if (choque) throw new Error('Já existe férias nesse período (' + dataBr_(choque.inicio) + ' a ' + dataBr_(choque.fim) + ').');
