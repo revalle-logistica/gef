@@ -1147,6 +1147,11 @@ function travaUI(c, datas, qualquer) {
 function avisoJanela() {
   if (!travaLigada()) return '';
   const j = janelaEscala(hoje(), S.cfg), br = x => x ? x.slice(8, 10) + '/' + x.slice(5, 7) : '';
+  const libs = S.user && S.user.perfil !== 'ADMIN' ? S.cols.map(c => libEscala(c.matricula)).filter(Boolean) : [];
+  if (libs.length) {
+    const ate = libs.map(l => l.ate).sort().pop();
+    return `<div class="msgbox ok jan">✏️ <b>Liberado para ajuste:</b> você pode alterar a escala de <b>${libs.length}</b> colaborador(es) até <b>${br(ate)}</b>, mesmo com a escala de ${esc(j.atual.nome)} fechada. Depois de ajustar, libere ao DP: a escala trava de novo.</div>`;
+  }
   return j.aberta
     ? `<div class="msgbox ok jan">✏️ <b>Janela aberta:</b> até ${br(j.limite)} dá para alterar a escala de <b>${esc(j.prox.nome)}</b>. A escala atual (${esc(j.atual.nome)}) está fechada.</div>`
     : `<div class="msgbox jan">🔒 <b>Escala de ${esc(j.atual.nome)} fechada.</b> A de ${esc(j.prox.nome)} poderá ser alterada de ${br(j.abre)} a ${br(j.limite)}. Colaborador novo (sem escala) pode ser lançado a qualquer momento.</div>`;
