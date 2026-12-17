@@ -102,7 +102,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal, semanaConferencia, maxDomingosSeguidos, janelaDomingo, domingoDe, revezamentoDomingo, msgsDomingo].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal, semanaConferencia, maxDomingosSeguidos, janelaDomingo, domingoDe, revezamentoDomingo, domingoNoturnoDescansa, msgsDomingo].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -3213,7 +3213,7 @@ function revezamentoDomingo(esc, ini, fim, ferias, feriados, ajustes, sexo, ctx,
   var stSem = function (seg, a) { var v = validarSemanaReal(semanaEfetiva(esc, seg, ferias, feriados, a), cx); return v ? v.status : ''; };
   for (var s = isoMaisDias(d0, -7 * max); s <= fim; s = isoMaisDias(s, 7)) {
     var x = diaEfetivo(esc, s, ferias, feriados, aj);
-    if (x.tipo !== 'T') { seq = 0; continue; }
+    if (x.tipo !== 'T' || domingoNoturnoDescansa(esc, s, x, ferias, feriados, aj, cx.cfg)) { seq = 0; continue; }
     if (s >= d0) r.trabalha++;
     if (seq < max || s < d0) { seq++; continue; }
     if (!montar) { seq++; r.erros.push({ data: s, seguidos: seq }); continue; }
@@ -3239,6 +3239,17 @@ function revezamentoDomingo(esc, ini, fim, ferias, feriados, ajustes, sexo, ctx,
     r.trocas.push({ data: s, tipo: 'F', ent: '', sai: '', int: 0 }, { data: feito.dt, tipo: 'T', ent: x.ent, sai: x.sai, int: +x.int || 0 });
   }
   return r;
+}
+/** Turno da noite que só entra no domingo a partir das 22h (DOMINGO_NOTURNO_INICIO) conta como domingo de descanso,
+ *  desde que o sábado não tenha turno que vire a madrugada de domingo: o descanso de 24h seguidas cai no domingo,
+ *  no todo ou em parte (CLT, art. 67). */
+function domingoNoturnoDescansa(esc, dom, x, ferias, feriados, aj, cfg) {
+  var lim = hmParaMin(String((cfg && cfg.DOMINGO_NOTURNO_INICIO) || '22:00')), e = hmParaMin(x.ent);
+  if (lim == null || e == null || e < lim) return false;
+  var sab = diaEfetivo(esc, isoMaisDias(dom, -1), ferias, feriados, aj);
+  if (sab.tipo !== 'T') return true;
+  var se = hmParaMin(sab.ent), ss = hmParaMin(sab.sai);
+  return !(se != null && ss != null && ss <= se) && (e + 24 * 60) - ss >= 24 * 60;
 }
 /** Mensagem do revezamento de domingo para a caixa de regras. */
 function msgsDomingo(r, sexo) {
