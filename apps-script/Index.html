@@ -1035,6 +1035,7 @@ function vEscalas(m) {
     else if (t.dataset.ac === 'todos') { const L = filtrados(); const all = L.every(c => S.sel.has(c.matricula)); L.forEach(c => all ? S.sel.delete(c.matricula) : S.sel.add(c.matricula)); lista(); }
     else if (t.dataset.ac === 'limpar') { S.sel.clear(); lista(); }
     else if (t.dataset.ac === 'lote') modalLote();
+    else if (t.dataset.ac === 'pre') modalPre();
     else if (t.dataset.ac === 'confirmar') ocupado(t, async () => {
       const j = janelaEscala(hoje(), S.cfg), L = alvo().lista.filter(c => c.escala && !revisadaCiclo(c, j));
       if (!L.length) return toast('Todos desta lista já foram revisados.');
@@ -1081,7 +1082,7 @@ function acoes() {
     <span class="sp"></span>
     ${ehAnalista() ? '<span class="hint">Para mudar uma escala, abra o colaborador e envie a proposta ao supervisor.</span>' : soLer() ? (() => { const n = a.lista.filter(pedeVisto).length; return `<button type="button" class="btn sm ${n ? 'dk' : ''}" data-ac="visto" ${n ? '' : 'disabled'} title="Some o aviso de nova/alterada">✓ Marcar como visto${n ? ' (' + n + ')' : ''}</button>`; })()
       : `${(() => { if (!travaLigada()) return ''; const j = janelaEscala(hoje(), S.cfg); if (!j.aberta) return ''; const n = a.lista.filter(c => c.escala && !revisadaCiclo(c, j)).length;
-          return `<button type="button" class="btn sm ok" data-ac="confirmar" ${n ? '' : 'disabled'} title="Repete a escala atual em ${esc(j.prox.nome)} sem mudar nada: conta como revisada">✓ Confirmar p/ ${esc(j.prox.nome)}${n ? ' (' + n + ')' : ''}</button>`; })()}<button type="button" class="btn sm dk" data-ac="lote">${ic('wand')}Horário em lote</button>${(() => { const n = a.lista.filter(podeLiberar).length; return `<button type="button" class="btn sm ${n ? 'pr' : ''}" data-ac="liberar" ${n ? '' : 'disabled'} title="Envia para o DP a escala como está agora">➜ Liberar para o DP${n ? ' (' + n + ')' : ''}</button>`; })()}`}
+          return `<button type="button" class="btn sm ok" data-ac="confirmar" ${n ? '' : 'disabled'} title="Repete a escala atual em ${esc(j.prox.nome)} sem mudar nada: conta como revisada">✓ Confirmar p/ ${esc(j.prox.nome)}${n ? ' (' + n + ')' : ''}</button>`; })()}${S.user.perfil === 'ADMIN' || S.user.perfil === 'SUPERVISOR' ? '<button type="button" class="btn sm" data-ac="pre" title="Monte a escala de quem ainda vai ser admitido">+ Pré-admissão</button>' : ''}<button type="button" class="btn sm dk" data-ac="lote">${ic('wand')}Horário em lote</button>${(() => { const n = a.lista.filter(podeLiberar).length; return `<button type="button" class="btn sm ${n ? 'pr' : ''}" data-ac="liberar" ${n ? '' : 'disabled'} title="Envia para o DP a escala como está agora">➜ Liberar para o DP${n ? ' (' + n + ')' : ''}</button>`; })()}`}
     <details class="dd"><summary class="btn sm">${ic('pdf')}Baixar <span class="car">▾</span></summary><div class="dd-m">
       <span class="dd-t">Planilha</span>
       <button type="button" data-ac="xls">${ic('xls')}<span><b>Excel</b><small>Escalas da lista</small></span></button>
@@ -1114,7 +1115,7 @@ function semanaReal(c) {
 function linhaHtml(c) {
   const s = st(c);
   return `<div class="ln"><input type="checkbox" data-sel="${esc(c.matricula)}" ${S.sel.has(c.matricula) ? 'checked' : ''} aria-label="Selecionar ${esc(c.nome)}">
-    <div class="nm"><b>${esc(c.nome)}${c.tele ? '<span class="tg">TELE</span>' : ''}${c.sem.some(d => d.tipo === 'FER') ? '<span class="tg tv">FÉRIAS</span>' : ''}${c.avisos.length ? `<span class="tg th" title="${esc(c.avisos.join(' '))}">FERIADO</span>` : ''}${c.semVal && c.semVal.status === 'ERRO' && c.sem.some(d => d.ajuste) ? `<span class="tg th" title="${esc(c.semVal.msgs.filter(x => x.nivel === 'erro').map(x => x.texto).join(' '))}">SEMANA COM ERRO</span>` : ''}</b><small>Matr. ${esc(codigoMatricula(c.matricula))} · ${esc(c.revenda)}</small></div>
+    <div class="nm"><b>${esc(c.nome)}${c.pre ? `<span class="tg tv" title="Ainda sem matrícula. CPF ${esc(c.cpf)}${c.admissao ? ' · admissão prevista ' + esc(c.admissao) : ''}">PRÉ-ADMISSÃO</span>` : ''}${c.tele ? '<span class="tg">TELE</span>' : ''}${c.sem.some(d => d.tipo === 'FER') ? '<span class="tg tv">FÉRIAS</span>' : ''}${c.avisos.length ? `<span class="tg th" title="${esc(c.avisos.join(' '))}">FERIADO</span>` : ''}${c.semVal && c.semVal.status === 'ERRO' && c.sem.some(d => d.ajuste) ? `<span class="tg th" title="${esc(c.semVal.msgs.filter(x => x.nivel === 'erro').map(x => x.texto).join(' '))}">SEMANA COM ERRO</span>` : ''}</b><small>Matr. ${esc(codigoMatricula(c.matricula))} · ${esc(c.revenda)}</small></div>
     <div class="fn">${esc(c.funcao)}<small>${esc(detalheCad(c))}</small></div>
     ${semanaReal(c)}
     <div class="hr">${c.val ? minParaHm(c.val.total) : '–'}${c.escala && c.escala.ate ? `<small class="ate${c.escala.ate <= isoMaisDias(S.semana, 13) ? ' vence' : ''}" title="Este período da escala vale até ${dataBr(c.escala.ate)}">até ${dataBr(c.escala.ate).slice(0, 5)}</small>` : ''}</div>
@@ -1139,7 +1140,7 @@ const travaLigada = () => String(S.cfg.TRAVA_ESCALA || 'S').toUpperCase() !== 'N
 function libEscala(mat) { let o = {}; try { o = JSON.parse(S.cfg.ESCALA_LIBERACOES || '{}') || {}; } catch (e) { o = {}; } const l = o[mat]; return l && l.ate >= hoje() ? l : null; }
 /** '' se o supervisor pode alterar essas datas; senão o motivo. qualquer = ignora o perfil (para o admin/DP ver o que o supervisor vê). */
 function travaUI(c, datas, qualquer) {
-  if (!travaLigada() || !c || !c.escala || libEscala(c.matricula)) return '';
+  if (!travaLigada() || !c || !c.escala || c.pre || libEscala(c.matricula)) return '';
   if (!qualquer && S.user && S.user.perfil === 'ADMIN') return '';
   for (const d of datas) { if (!d) continue; const r = podeEditarEscala(d, hoje(), S.cfg); if (!r.ok) return r.motivo; }
   return '';
@@ -1286,10 +1287,51 @@ function periodosEd() {
   if (S.ed.vigOrig && ps.length && !travaUI(c, [S.ed.vigOrig])) h += `<div style="text-align:right"><button type="button" class="fx-lk" data-perdel style="color:var(--er)">Excluir este período</button></div>`;
   w.innerHTML = h;
 }
+/* ---- pré-admissão: escala de quem ainda não tem matrícula ---- */
+function modalPre() {
+  const base = S.cols.filter(c => !c.pre), eq = {}, fns = new Set();
+  base.forEach(c => { const k = c.revenda + '|' + c.setor + '|' + (c.departamento || ''); eq[k] = (eq[k] || 0) + 1; if (c.funcao) fns.add(c.funcao); });
+  const eqs = Object.keys(eq).sort();
+  if (!eqs.length) return toast('Você ainda não tem equipe no GEF para escolher a revenda e o departamento.', true);
+  const adm = S.user.perfil === 'ADMIN';
+  abrirModal(`<div class="mdl-h"><div><h3>+ Pré-admissão</h3><p class="hint">Para quem ainda vai ser admitido: monte a escala agora para o DP enviar ao eSocial. Quando o relatório do DP trouxer o mesmo CPF, a escala passa sozinha para a matrícula.</p></div><button type="button" class="x" data-x aria-label="Fechar">×</button></div>
+    <form class="mdl-b" id="pre-f" style="display:grid;gap:10px">
+      <label class="f">Nome completo<input name="nome" required minlength="5" autocomplete="off"></label>
+      <div class="row2"><label class="f">CPF<input name="cpf" required inputmode="numeric" placeholder="000.000.000-00" autocomplete="off"></label><label class="f">Admissão prevista<input type="date" name="admissao"></label></div>
+      <label class="f">Função<input name="funcao" list="pre-fn" required autocomplete="off"><datalist id="pre-fn">${[...fns].sort().map(f => `<option value="${esc(f)}">`).join('')}</datalist></label>
+      <label class="f">Equipe (revenda · departamento)<select name="eq" required>${eqs.map(k => { const [r, st, dp] = k.split('|'); return `<option value="${esc(k)}">${esc(r)} · ${esc(st)}${dp ? ' · ' + esc(dp) : ''}</option>`; }).join('')}</select></label>
+      ${adm ? `<label class="f">Supervisor<select name="supervisor" required>${selOpts(S.sups.filter(x => x.perfil !== 'DP').map(x => [x.id, x.nome]), '', '— supervisor —')}</select></label>` : ''}
+    </form>
+    <div class="mdl-f"><span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn pr" data-preok>Criar e montar a escala</button></div>`, true);
+  const f = modal.querySelector('#pre-f');
+  f.cpf.oninput = () => { const d = f.cpf.value.replace(/\D/g, '').slice(0, 11); f.cpf.value = d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'); };
+  modal.querySelector('[data-preok]').onclick = ev => { if (!f.reportValidity()) return; ocupado(ev.currentTarget, async () => {
+    const [revenda, setor, departamento] = f.eq.value.split('|');
+    const c = await call('criarPreAdmissao', { nome: f.nome.value, cpf: f.cpf.value, funcao: f.funcao.value, admissao: f.admissao.value, revenda, setor, departamento, supervisor: f.supervisor ? f.supervisor.value : '' });
+    S.cols.push(c); revalida(); fecharModal(true); render(); abrirEditor(c.matricula);
+    toast(`Pré-admissão de <b>${esc(c.nome)}</b> criada. Monte a escala e libere ao DP.`);
+  }); };
+}
+document.addEventListener('click', e => {
+  const v = e.target.closest('[data-previnc]'), x = e.target.closest('[data-precanc]');
+  if (v && v.dataset.previnc) {
+    const p = S.cols.find(c => c.matricula === v.dataset.previnc); if (!p) return;
+    const cand = S.cols.filter(c => !c.pre && c.revenda === p.revenda && !c.escala).sort((a, b) => a.nome.localeCompare(b.nome));
+    abrirModal(`<div class="mdl-h"><div><h3>Vincular matrícula</h3><p class="hint">${esc(p.nome)} · CPF ${esc(p.cpf)}. A escala da pré-admissão passa para a matrícula escolhida.</p></div><button type="button" class="x" data-x aria-label="Fechar">×</button></div>
+      <div class="mdl-b"><label class="f">Colaborador já importado (${esc(p.revenda)}, sem escala)<select id="pv-m"><option value="">— escolha —</option>${cand.map(c => `<option value="${esc(c.matricula)}">${esc(c.nome)} · Matr. ${esc(codigoMatricula(c.matricula))} · ${esc(c.funcao)}</option>`).join('')}</select></label></div>
+      <div class="mdl-f"><span style="flex:1"></span><button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn pr" data-pvok>Vincular</button></div>`, true);
+    modal.querySelector('[data-pvok]').onclick = ev => { const m = modal.querySelector('#pv-m').value; if (!m) return toast('Escolha a matrícula.', true);
+      ocupado(ev.currentTarget, async () => { const r = await call('vincularPre', { pre: p.matricula, matricula: m }); fecharModal(true); await carregar(); toast(`${esc(r.nome)} vinculado à matrícula ${esc(codigoMatricula(r.matricula))}.`); }); };
+  } else if (x) {
+    const p = S.cols.find(c => c.matricula === x.dataset.precanc); if (!p || !confirm(`Cancelar a pré-admissão de ${p.nome}? A escala dela deixa de valer.`)) return;
+    ocupado(x, async () => { await call('removerPre', { matricula: p.matricula }); S.cols = S.cols.filter(c => c.matricula !== p.matricula); render(); toast('Pré-admissão cancelada.'); });
+  }
+});
 function abrirEditor(mat) {
   const c = S.cols.find(x => x.matricula === mat);
   if (!c) return;
   S.ed = { c, e: JSON.parse(JSON.stringify(c.escala ? { vigencia: c.escala.vigencia, ate: c.escala.ate || '', dias: c.escala.dias } : Object.assign(escalaPadrao(), { ate: '' }))), vigOrig: c.escala ? c.escala.vigencia : '', tele: c.tele, sujo: !c.escala };
+  if (!c.escala && c.pre && /^\d{2}\/\d{2}\/\d{4}$/.test(c.admissao || '')) S.ed.e.vigencia = c.admissao.split('/').reverse().join('-');
   desenhaEditor();
 }
 function linhaEd(i) {
@@ -2433,7 +2475,7 @@ function lerRelacaoDP(A, nomeArq) {
     const id = v.findIndex(ehData), adm = id >= 0 ? v[id] : '';
     const sitCod = id >= 0 ? (v.slice(id + 1).find(x => /^\d{1,2}$/.test(x)) || '') : '';
     const sit = sitCod ? (SIT[+sitCod] || 'Situação') + ' (' + sitCod + ')' : '';
-    rows.push({ matricula: (empKey || (rev || revDoArquivo(nomeArq) || 'X').toUpperCase().replace(/[^A-Z0-9]/g, '')) + '-' + cod, nome: v[1], funcao: v[2], revenda: rev || revDoArquivo(nomeArq), setor, departamento: dep, situacao: sit, admissao: adm });
+    rows.push({ matricula: (empKey || (rev || revDoArquivo(nomeArq) || 'X').toUpperCase().replace(/[^A-Z0-9]/g, '')) + '-' + cod, nome: v[1], funcao: v[2], revenda: rev || revDoArquivo(nomeArq), setor, departamento: dep, situacao: sit, admissao: adm, cpf: (v.find(x => /^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/.test(x)) || '').replace(/\D/g, '') });
     deps[dep] = (deps[dep] || 0) + 1;
   });
   return { rows, deps, ign, empresa: emp };
@@ -2568,7 +2610,7 @@ function vImportar(m) {
     if (desligar.length && !confirm(`Confirma desligar ${desligar.length} demitido(s)? Eles saem das escalas (dá para reativar no Cadastro).`)) return;
     const r = await call('importar', { rows, desligar });
     S.imp = null;
-    toast(`Importado (${esc(r.revendas.join(', '))}): <b>${r.novos}</b> novos incluídos${r.demitidos && r.demitidos.length ? ` · <b>${r.demitidos.length}</b> demitido(s) desligado(s)` : ''} · ${r.jaExistiam} já estavam cadastrados. Agora complete o <b>Cadastro</b>.`);
+    toast(`Importado (${esc(r.revendas.join(', '))}): <b>${r.novos}</b> novos incluídos${r.demitidos && r.demitidos.length ? ` · <b>${r.demitidos.length}</b> demitido(s) desligado(s)` : ''}${r.vinculados && r.vinculados.length ? ` · <b>${r.vinculados.length}</b> pré-admissão(ões) vinculada(s) pela CPF: ${r.vinculados.map(v => esc(v.nome)).join(', ')}` : ''} · ${r.jaExistiam} já estavam cadastrados. Agora complete o <b>Cadastro</b>.`);
     S.view = 'cadastro'; await carregar();
     if (r.removidos && r.removidos.length) reativarRemovidos(r.removidos);
   });
@@ -2622,6 +2664,7 @@ function vCadastro(m) {
         (pe === 'mot' ? `<label class="f">Motorista<select data-k="tipoMot">${selOpts(tipos, c.tipoMot, '— rota/puxador —')}</select></label>` : '');
     return `<div class="cr" data-m="${esc(c.matricula)}"><input type="checkbox" data-cs ${C.sel.has(c.matricula) ? 'checked' : ''} aria-label="Selecionar ${esc(c.nome)}">
       <div class="nm"><b>${esc(c.nome)}</b><small>Matr. ${esc(codigoMatricula(c.matricula))} · ${esc(c.funcao)}${C.area === 'ent' ? ' · <span class="tg2 ' + pe + '">' + PAPEL[pe] + '</span>' : ''}${/trabalhando/i.test(c.situacao) || !c.situacao ? '' : ' · ' + esc(c.situacao)}</small>
+        ${c.pre ? `<small><span class="tg tv">PRÉ-ADMISSÃO</span> CPF ${esc(c.cpf)}${c.admissao ? ' · admissão prevista ' + esc(c.admissao) : ''} <button type="button" class="fx-lk" data-previnc="${esc(c.matricula)}">${veTudo() ? 'Vincular matrícula' : ''}</button> <button type="button" class="fx-lk" data-precanc="${esc(c.matricula)}" style="color:var(--er)">Cancelar pré-admissão</button></small>` : ''}
         ${pc.length ? `<small class="pd">Falta: ${pc.join(', ')}</small>` : '<small class="okc">✓ completo</small>'}</div>
       <div class="cf">${campos}<label class="f" title="Para o revezamento de domingo: mulher folga no domingo a cada 15 dias (CLT, art. 386)">Sexo<select data-k="sexo" style="min-width:90px${c.dom && c.dom.trabalha && !c.sexo ? ';border-color:var(--er)' : ''}">${['M', 'F'].map(v => `<option value="${v}" ${c.sexo === v ? 'selected' : ''}>${v === 'M' ? 'Masculino' : 'Feminino'}</option>`).join('')}<option value="" ${c.sexo ? '' : 'selected'}>—</option></select></label>${admC ? `<label class="f">Supervisor<select data-k="supervisor">${selOpts(sups, c.supervisor, '— supervisor —')}</select></label>` : ''}</div></div>`;
   };

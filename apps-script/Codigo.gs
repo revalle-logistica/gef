@@ -20,7 +20,7 @@ const ABAS = {
   Usuarios: ['id', 'nome', 'login', 'telefone', 'senhaHash', 'salt', 'perfil', 'status', 'revendas', 'setores', 'criadoEm', 'aprovadoPor', 'aprovadoEm', 'ultimoAcesso', 'email'],
   FeriasSolic: ['id', 'periodo', 'matricula', 'nome', 'revenda', 'de', 'para', 'motivo', 'chamado', 'status', 'pedidoPor', 'pedidoPorLogin', 'pedidoEm', 'decididoPor', 'decididoEm', 'obsDecisao'],
   Propostas: ['id', 'matricula', 'tipo', 'dados', 'obs', 'status', 'criadoPor', 'criadoPorNome', 'criadoEm', 'decididoPor', 'decididoEm', 'motivo'],
-  Colaboradores: ['matricula', 'nome', 'funcao', 'revenda', 'setor', 'lotacao', 'turno', 'situacao', 'teleatendimento', 'ativo', 'atualizadoEm', 'tipoMot', 'supervisor', 'departamento', 'admissao', 'sexo'],
+  Colaboradores: ['matricula', 'nome', 'funcao', 'revenda', 'setor', 'lotacao', 'turno', 'situacao', 'teleatendimento', 'ativo', 'atualizadoEm', 'tipoMot', 'supervisor', 'departamento', 'admissao', 'sexo', 'cpf', 'preAdmissao'],
   Escalas: ['matricula', 'vigencia', 'dias', 'status', 'total', 'msgs', 'atualizadoPor', 'atualizadoEm', 'ate'],
   Ferias: ['id', 'matricula', 'inicio', 'fim', 'obs', 'criadoPor', 'criadoEm'],
   Feriados: ['id', 'revenda', 'data', 'descricao', 'criadoPor', 'criadoEm', 'tipo', 'validacao', 'contaAlerta', 'obs', 'origem'],
@@ -129,6 +129,9 @@ function rotas_() {
   liberarDP: { f: liberarDP_ },
   vistoDP: { f: vistoDP_, admin: true, dp: true },
   importar: { f: importar_, admin: true, dp: true },
+  criarPreAdmissao: { f: criarPreAdmissao_ },
+  vincularPre: { f: vincularPre_, admin: true, dp: true },
+  removerPre: { f: removerPre_ },
   atualizarDoDP: { f: atualizarDoDP_, admin: true, dp: true },
   sincFerias: { f: function (u) { return sincFerias_(u.nome); }, admin: true, dp: true },
   feriasDados: { f: feriasDados_ },
@@ -289,7 +292,7 @@ function uniq_(a) { return Array.from(new Set(a.filter(String))).sort(); }
 var LEITURA_OK_ = { historicoColab: 1, carregar: 1, logout: 1, trocarSenha: 1, exportPdf: 1, feriasDados: 1 };
 function veTudo_(u) { return u.perfil === 'ADMIN' || u.perfil === 'DP'; }
 /** Ações de escala/férias/QLP que o DP não faz (ele só consulta). */
-var SO_ADMIN_SUP_ = { confirmarCiclo: 1, liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, revezamentoDomingo: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
+var SO_ADMIN_SUP_ = { criarPreAdmissao: 1, removerPre: 1, confirmarCiclo: 1, liberarDP: 1, salvarEscala: 1, salvarLote: 1, removerPeriodo: 1, setTele: 1, gerarLinksLote: 1, salvarAjuste: 1, salvarAjustesLote: 1, revezamentoDomingo: 1, replicarSemana: 1, salvarQlp: 1, removerQlp: 1, salvarPontos: 1, salvarFerias: 1, removerFerias: 1, feriasSalvar: 1, feriasLote: 1, feriasAcomp: 1, feriasMigrar: 1 };
 function podeVer_(u, c) {
   if (veTudo_(u)) return true;
   if (u.perfil === 'ANALISTA' || u.perfil === 'LEITURA') {
@@ -339,7 +342,7 @@ function carregar_(u) {
     const e = esc[c.matricula];
     return {
       matricula: c.matricula, nome: c.nome, funcao: c.funcao, revenda: c.revenda, setor: c.setor,
-      lotacao: c.lotacao, turno: c.turno, tipoMot: c.tipoMot, supervisor: c.supervisor, departamento: c.departamento, sexo: c.sexo || '',
+      lotacao: c.lotacao, turno: c.turno, tipoMot: c.tipoMot, supervisor: c.supervisor, departamento: c.departamento, sexo: c.sexo || '', pre: c.preAdmissao === 'S', cpf: c.preAdmissao === 'S' ? (veTudo_(u) ? fmtCpf_(c.cpf) : mascaraCpf_(c.cpf)) : '',
       situacao: c.situacao, admissao: c.admissao, tele: c.teleatendimento === 'S',
       escala: e || null
     };
@@ -593,6 +596,7 @@ function travaEscala_(u, c, datas, todas, cfg) {
   if (u.perfil === 'ADMIN') return '';
   cfg = cfg || cfg_();
   if (!(todas || ler_('Escalas')).some(function (r) { return r.matricula === c.matricula; })) return '';
+  if (c.preAdmissao === 'S') return ''; // pré-admissão: escala aberta até virar matrícula
   const h = hoje_(), lib = parse_(cfg.ESCALA_LIBERACOES, {})[c.matricula];
   if (lib && lib.ate >= h) return '';
   for (let i = 0; i < datas.length; i++) {
@@ -843,9 +847,13 @@ function importar_(u, d) {
     const vistos = {}, res = { novos: 0, jaExistiam: 0, desligados: 0, removidos: [], demitidos: [] };
     const quando = agora_(), conf = {};
     (d.desligar || []).forEach(function (x) { conf[String(x)] = true; });
+    const pres = {}; atual.forEach(function (c) { if (c.preAdmissao === 'S' && c.ativo !== 'N' && c.cpf) pres[c.cpf] = c; });
+    const vinc = [];
     rows.forEach(function (r) {
       const m = String(r.matricula || '').trim();
       if (!m || !String(r.nome || '').trim() || vistos[m]) return;
+      const cpf = soDigitos_(r.cpf);
+      if (cpf && pres[cpf] && !/demit|deslig|rescis/i.test(String(r.situacao || ''))) { vinc.push({ pre: pres[cpf], m: m }); delete pres[cpf]; }
       vistos[m] = true;
       if (mapa[m]) { // já importado antes: só a demissão é aplicada na hora; o resto vai para "Mudanças no DP"
         res.jaExistiam++;
@@ -867,12 +875,102 @@ function importar_(u, d) {
       };
       res.novos++;
     });
+    res.vinculados = vinc.map(function (v) { return transferePre_(u, v.pre, mapa[v.m], quando); }).filter(Boolean);
     const tudo = Object.keys(mapa).map(function (k) { return mapa[k]; })
       .sort(function (a, b) { return (a.revenda + a.setor + a.nome).localeCompare(b.revenda + b.setor + b.nome); });
     gravarTudo_('Colaboradores', tudo);
     log_(u, '', 'importou relatório do DP', grupos.join(', ') + ' · ' + JSON.stringify(res));
     res.revendas = uniq_(rows.map(function (r) { return r.revenda; }));
     return res;
+  });
+}
+
+/* ---------------- pré-admissão: escala antes da matrícula ---------------- */
+function soDigitos_(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+function fmtCpf_(c) { c = soDigitos_(c); return c.length === 11 ? c.slice(0, 3) + '.' + c.slice(3, 6) + '.' + c.slice(6, 9) + '-' + c.slice(9) : c; }
+function mascaraCpf_(c) { c = soDigitos_(c); return c.length === 11 ? '***.' + c.slice(3, 6) + '.***-' + c.slice(9) : ''; }
+function cpfValido_(c) {
+  c = soDigitos_(c);
+  if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+  for (let t = 9; t < 11; t++) {
+    let s = 0; for (let i = 0; i < t; i++) s += +c[i] * (t + 1 - i);
+    if (((s * 10) % 11) % 10 !== +c[t]) return false;
+  }
+  return true;
+}
+/**
+ * Supervisor cadastra quem ainda não foi admitido, para montar a escala antes da matrícula.
+ * d = {nome, cpf, funcao, revenda, setor, departamento, admissao (prevista), supervisor (admin)}.
+ * Quando o relatório do DP trouxer o mesmo CPF, a escala passa sozinha para a matrícula nova.
+ */
+function criarPreAdmissao_(u, d) {
+  const nome = String(d.nome || '').trim().replace(/\s+/g, ' ').toUpperCase(), cpf = soDigitos_(d.cpf);
+  if (nome.length < 5) throw new Error('Informe o nome completo.');
+  if (!cpfValido_(cpf)) throw new Error('CPF inválido.');
+  const revenda = String(d.revenda || '').trim(), setor = String(d.setor || '').trim();
+  if (!revenda || !setor) throw new Error('Escolha a equipe (revenda e departamento).');
+  const adm = String(d.admissao || '');
+  if (adm && !/^\d{4}-\d{2}-\d{2}$/.test(adm)) throw new Error('Data de admissão prevista inválida.');
+  const sup = u.perfil === 'ADMIN' ? String(d.supervisor || '') : u.id;
+  if (u.perfil !== 'ADMIN' && u.perfil !== 'SUPERVISOR') throw new Error('Só o supervisor cadastra pré-admissão.');
+  return comLock_(function () {
+    const todos = ler_('Colaboradores');
+    const dup = todos.filter(function (c) { return c.ativo !== 'N' && c.preAdmissao === 'S' && c.cpf === cpf; })[0];
+    if (dup) throw new Error('Esse CPF já está em pré-admissão: ' + dup.nome + '.');
+    const quando = agora_(), mat = 'PRE-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase();
+    const c = { matricula: mat, nome: nome, funcao: String(d.funcao || '').trim().toUpperCase(), revenda: revenda, setor: setor, departamento: String(d.departamento || '').trim(),
+      admissao: adm ? adm.split('-').reverse().join('/') : '', situacao: 'Pré-admissão', lotacao: String(d.lotacao || ''), turno: String(d.turno || ''), tipoMot: '',
+      supervisor: sup, teleatendimento: 'N', ativo: 'S', atualizadoEm: quando, sexo: '', cpf: cpf, preAdmissao: 'S' };
+    todos.push(c);
+    gravarTudo_('Colaboradores', todos);
+    log_(u, mat, 'criou pré-admissão', nome + ' · ' + revenda + ' · ' + setor + (adm ? ' · admissão prevista ' + c.admissao : ''));
+    return { matricula: mat, nome: nome, funcao: c.funcao, revenda: revenda, setor: setor, departamento: c.departamento, lotacao: c.lotacao, turno: c.turno, tipoMot: '',
+      supervisor: sup, sexo: '', pre: true, cpf: u.perfil === 'ADMIN' ? fmtCpf_(cpf) : mascaraCpf_(cpf), situacao: c.situacao, admissao: c.admissao, tele: false, escala: null };
+  });
+}
+/** Passa escala, trocas de dia, férias e liberação do DP da pré-admissão para a matrícula real. Chamada dentro do lock. */
+function transferePre_(u, pre, real, quando) {
+  if (!pre || !real) return null;
+  const de = pre.matricula, para = real.matricula;
+  const esc = ler_('Escalas'), jaTem = esc.some(function (r) { return r.matricula === para; });
+  if (!jaTem && esc.some(function (r) { return r.matricula === de; })) { esc.forEach(function (r) { if (r.matricula === de) r.matricula = para; }); gravarTudo_('Escalas', esc); }
+  ['Ajustes', 'Ferias', 'LiberacoesDP'].forEach(function (aba) {
+    const L = ler_(aba); let mud = false;
+    L.forEach(function (r) { if (r.matricula === de) { r.matricula = para; mud = true; } });
+    if (mud) gravarTudo_(aba, L);
+  });
+  const cfgL = ler_('Config'), l = cfgL.filter(function (x) { return x.chave === 'ESCALA_LIBERACOES'; })[0];
+  const o = parse_(l && l.valor, {});
+  if (o[de]) { o[para] = o[de]; delete o[de]; l.valor = JSON.stringify(o); gravarLinha_('Config', l); }
+  ['supervisor', 'lotacao', 'turno', 'tipoMot', 'sexo'].forEach(function (k) { if (!real[k] && pre[k]) real[k] = pre[k]; });
+  real.atualizadoEm = quando;
+  pre.ativo = 'N'; pre.situacao = 'Vinculado à matrícula ' + codigoMatricula(para); pre.cpf = ''; pre.atualizadoEm = quando;
+  log_(u, para, 'pré-admissão vinculada', pre.nome + ' · escala ' + (jaTem ? 'da matrícula mantida (já existia)' : 'transferida da pré-admissão'));
+  return { nome: real.nome, matricula: para, escala: !jaTem };
+}
+/** DP ou admin liga a pré-admissão a uma matrícula que já entrou (ex.: CPF não veio no relatório). d = {pre, matricula}. */
+function vincularPre_(u, d) {
+  return comLock_(function () {
+    const todos = ler_('Colaboradores');
+    const pre = todos.filter(function (c) { return c.matricula === String(d.pre) && c.preAdmissao === 'S' && c.ativo !== 'N'; })[0];
+    const real = todos.filter(function (c) { return c.matricula === String(d.matricula) && c.preAdmissao !== 'S' && c.ativo !== 'N'; })[0];
+    if (!pre) throw new Error('Pré-admissão não encontrada.');
+    if (!real) throw new Error('Matrícula não encontrada.');
+    const r = transferePre_(u, pre, real, agora_());
+    gravarTudo_('Colaboradores', todos);
+    return r;
+  });
+}
+/** Desiste da pré-admissão (pessoa não foi contratada). */
+function removerPre_(u, d) {
+  return comLock_(function () {
+    const todos = ler_('Colaboradores');
+    const pre = todos.filter(function (c) { return c.matricula === String(d.matricula) && c.preAdmissao === 'S' && c.ativo !== 'N'; })[0];
+    if (!pre || !podeVer_(u, pre)) throw new Error('Pré-admissão não encontrada.');
+    pre.ativo = 'N'; pre.situacao = 'Pré-admissão cancelada'; pre.cpf = ''; pre.atualizadoEm = agora_();
+    gravarTudo_('Colaboradores', todos);
+    log_(u, pre.matricula, 'cancelou pré-admissão', pre.nome);
+    return { ok: true };
   });
 }
 
@@ -3084,7 +3182,7 @@ function visaoColaborador(c) {
 /** A chave interna é EMPRESA-CÓDIGO (as empresas do grupo repetem códigos). Para exibir, só o código. */
 /** Chave do departamento (mesma do filtro em cascata): entrega, arm, adm ou p_<departamento próprio>. */
 function departamentoChave(c) { var v = visaoColaborador(c); return v.proprio ? v.area : ({ arm: 'arm', ent: 'entrega' })[areaSetor(c.setor)] || 'adm'; }
-function codigoMatricula(m) { var s = String(m == null ? '' : m); var i = s.lastIndexOf('-'); return i >= 0 ? s.slice(i + 1) : s; }
+function codigoMatricula(m) { var s = String(m == null ? '' : m); if (/^PRE-/.test(s)) return 'pré-admissão'; var i = s.lastIndexOf('-'); return i >= 0 ? s.slice(i + 1) : s; }
 
 /* ---------------- dias reais: padrão + ajustes do dia + férias + feriados ---------------- */
 function isoMaisDias(iso, n) {
