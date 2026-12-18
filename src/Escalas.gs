@@ -1112,11 +1112,11 @@ function gravaPesquisa_(linha) {
 function responderPesquisaColab_(d) {
   const P = pesquisaAtual(cfg_(), hoje_());
   if (!P.ativa) throw new Error('A pesquisa já foi encerrada. Obrigado!');
-  if (d.perfil === 'SUPERVISOR' && !d.matricula && !d.token) {
-    const rev = String(d.revenda || '').trim();
+  if (!d.matricula && !d.token) { // link público: só a revenda, sem identificação
+    const rev = String(d.revenda || '').trim(), lid = d.perfil === 'SUPERVISOR';
     if (!ler_('Colaboradores').some(function (x) { return x.ativo !== 'N' && x.revenda === rev; })) throw new Error('Escolha a sua revenda.');
-    const r0 = limpaRespostas(P.perguntas.sup, d.respostas);
-    return gravaPesquisa_({ pesquisa: P.id, matricula: 'A:' + Utilities.getUuid(), nome: 'Liderança (sem identificação)', revenda: rev, setor: '', departamento: '', funcao: 'LIDERANÇA', perfil: 'SUPERVISOR', respostas: JSON.stringify(r0), em: agora_() });
+    const r0 = limpaRespostas(lid ? P.perguntas.sup : P.perguntas.colab, d.respostas);
+    return gravaPesquisa_({ pesquisa: P.id, matricula: 'A:' + Utilities.getUuid(), nome: lid ? 'Liderança (sem identificação)' : 'Sem identificação', revenda: rev, setor: '', departamento: '', funcao: lid ? 'LIDERANÇA' : '', perfil: lid ? 'SUPERVISOR' : 'COLABORADOR', respostas: JSON.stringify(r0), em: agora_() });
   }
   let c;
   if (d.token) {
