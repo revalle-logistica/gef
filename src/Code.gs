@@ -22,6 +22,7 @@ const ABAS = {
   Ferias: ['id', 'matricula', 'inicio', 'fim', 'obs', 'criadoPor', 'criadoEm'],
   Feriados: ['id', 'revenda', 'data', 'descricao', 'criadoPor', 'criadoEm', 'tipo', 'validacao', 'contaAlerta', 'obs', 'origem'],
   Ajustes: ['matricula', 'data', 'tipo', 'ent', 'sai', 'int', 'por', 'em'],
+  Pesquisa: ['pesquisa', 'matricula', 'nome', 'revenda', 'setor', 'departamento', 'funcao', 'perfil', 'respostas', 'em'],
   Links: ['token', 'matricula', 'ativo', 'criadoPor', 'criadoEm', 'acessos', 'ultimoAcesso'],
   FeriasPeriodos: ['id', 'revenda', 'sig', 'codigo', 'nome', 'depto', 'setorF', 'grupo', 'cargo', 'admissao', 'ativoDP', 'situacao', 'local', 'turno',
     'iniAq', 'fimAq', 'prazo', 'direito', 'abono', 'gozados', 'saldo', 'origem', 'ano', 'sugestao', 'plano', 'conf', 'por', 'em',
@@ -99,7 +100,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal, semanaConferencia, maxDomingosSeguidos, janelaDomingo, domingoDe, revezamentoDomingo, domingoNoturnoDescansa, msgsDomingo].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal, semanaConferencia, maxDomingosSeguidos, janelaDomingo, domingoDe, revezamentoDomingo, domingoNoturnoDescansa, msgsDomingo, pesquisaAtual, limpaRespostas].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -108,7 +109,7 @@ function setup() { Logger.log('Base de dados: ' + ss_().getUrl()); }
 /* ---------------- roteador ---------------- */
 // rotas montadas na chamada (as funções ficam em outros arquivos .gs)
 function rotas_() {
-  return { PUBLICAS: { registrar: registrar_, login: login_, minhaEscala: minhaEscala_, revendasEscala: revendasEscala_, centralFeed: centralFeed_, alertaPrazo: alertasDiarios_, ajusteInicio: ajusteInicioEscala_, diagProntidao: diagProntidao_, ajusteFeriasManuais: ajusteFeriasManuais_, abrirAnoFerias: feriasAbrirAnoAuto_ }, PRIVADAS: {
+  return { PUBLICAS: { registrar: registrar_, login: login_, minhaEscala: minhaEscala_, responderPesquisa: responderPesquisaColab_, revendasEscala: revendasEscala_, centralFeed: centralFeed_, alertaPrazo: alertasDiarios_, ajusteInicio: ajusteInicioEscala_, diagProntidao: diagProntidao_, ajusteFeriasManuais: ajusteFeriasManuais_, abrirAnoFerias: feriasAbrirAnoAuto_ }, PRIVADAS: {
   gerarLink: { f: gerarLink_ },
   gerarLinksLote: { f: gerarLinksLote_ },
   carregar: { f: carregar_ },
@@ -127,6 +128,8 @@ function rotas_() {
   vistoDP: { f: vistoDP_, admin: true, dp: true },
   importar: { f: importar_, admin: true, dp: true },
   criarPreAdmissao: { f: criarPreAdmissao_ },
+  responderPesquisaSup: { f: responderPesquisaSup_ },
+  resultadosPesquisa: { f: resultadosPesquisa_, admin: true },
   vincularPre: { f: vincularPre_, admin: true, dp: true },
   removerPre: { f: removerPre_ },
   atualizarDoDP: { f: atualizarDoDP_, admin: true, dp: true },
@@ -365,7 +368,7 @@ function carregar_(u) {
   const revsU = uniq_(cols.map(function (c) { return c.revenda; }));
   const qlp = ler_('QLP').filter(function (q) { return veTudo_(u) || revsU.indexOf(q.revenda) >= 0; }).map(qlpPublico_);
   const cfgP = Object.assign({}, cfg); delete cfgP.ESCALA_PEDIDOS;
-  const r = { usuario: publico_(u), cfg: cfgP, pedidosLib: pedidosVisiveis_(u, cfg), colaboradores: cols, ferias: ferias, feriados: feriados, ajustes: ajustes, qlp: qlp, propostas: propostasDoUsuario_(u, vis) };
+  const r = { usuario: publico_(u), cfg: cfgP, pedidosLib: pedidosVisiveis_(u, cfg), colaboradores: cols, ferias: ferias, feriados: feriados, ajustes: ajustes, qlp: qlp, propostas: propostasDoUsuario_(u, vis), pesquisa: u.perfil === 'SUPERVISOR' ? statusPesquisa_('U:' + u.id) : null };
   if (u.perfil === 'ANALISTA') { const ids = {}; cols.forEach(function (c) { if (c.supervisor) ids[c.supervisor] = 1; }); r.supervisores = ler_('Usuarios').filter(function (x) { return ids[x.id]; }).map(function (x) { return { id: x.id, nome: x.nome, perfil: x.perfil, revendas: [] }; }); }
   if (veTudo_(u)) {
     r.sincFerias = parse_(PropertiesService.getScriptProperties().getProperty('FERIAS_SINC'), null);

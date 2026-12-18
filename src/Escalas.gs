@@ -761,6 +761,8 @@ function dadosMinha_(c) {
     ferias: ler_('Ferias').filter(function (f) { return f.matricula === c.matricula; }).map(function (f) { return { inicio: f.inicio, fim: f.fim }; }),
     feriados: ler_('Feriados').filter(function (f) { return f.revenda === c.revenda; }).map(function (f) { return { data: f.data, descricao: f.descricao, tipo: f.tipo, contaAlerta: f.contaAlerta }; }),
     ajustes: ler_('Ajustes').filter(function (a) { return a.matricula === c.matricula && a.data >= desde; }).map(function (a) { return { data: a.data, tipo: a.tipo, ent: a.ent, sai: a.sai, int: a.int }; })
+,
+    pesquisa: statusPesquisa_(c.matricula)
   };
 }
 
@@ -1091,4 +1093,48 @@ function replicarSemana_(u, d) {
 /** Férias da pessoa na aba Ferias (inclui as vindas do módulo de programação), para as regras da escala. */
 function ferias_(mat) {
   return ler_('Ferias').filter(function (f) { return String(f.matricula) === String(mat); }).map(function (f) { return { inicio: String(f.inicio || ''), fim: String(f.fim || '') }; });
+}
+
+/* ---------------- pesquisa da 1ª semana da 5x2 ---------------- */
+function statusPesquisa_(chave) {
+  const P = pesquisaAtual(cfg_(), hoje_());
+  if (!P.ativa) return null;
+  return { id: P.id, titulo: P.titulo, respondeu: ler_('Pesquisa').some(function (r) { return r.pesquisa === P.id && r.matricula === chave; }) };
+}
+function gravaPesquisa_(linha) {
+  return comLock_(function () {
+    const L = ler_('Pesquisa').filter(function (r) { return !(r.pesquisa === linha.pesquisa && r.matricula === linha.matricula); });
+    L.push(linha); gravarTudo_('Pesquisa', L);
+    return { ok: true };
+  });
+}
+/** Colaborador responde pelo link da escala (token ou revenda + matrícula). Uma resposta por pessoa; responder de novo substitui. */
+function responderPesquisaColab_(d) {
+  const P = pesquisaAtual(cfg_(), hoje_());
+  if (!P.ativa) throw new Error('A pesquisa já foi encerrada. Obrigado!');
+  let c;
+  if (d.token) {
+    const l = ler_('Links').filter(function (x) { return x.token === String(d.token) && x.ativo === 'S'; })[0];
+    c = l && ler_('Colaboradores').filter(function (x) { return x.matricula === l.matricula && x.ativo !== 'N'; })[0];
+    if (!c) throw new Error('Link inválido.');
+  } else c = colabPorMatricula_(d.revenda, d.matricula);
+  const r = limpaRespostas(P.perguntas.colab, d.respostas);
+  return gravaPesquisa_({ pesquisa: P.id, matricula: c.matricula, nome: c.nome, revenda: c.revenda, setor: c.setor, departamento: c.departamento, funcao: c.funcao, perfil: 'COLABORADOR', respostas: JSON.stringify(r), em: agora_() });
+}
+/** Supervisor (ou analista) responde dentro do GEF. */
+function responderPesquisaSup_(u, d) {
+  const P = pesquisaAtual(cfg_(), hoje_());
+  if (!P.ativa) throw new Error('A pesquisa já foi encerrada.');
+  const r = limpaRespostas(P.perguntas.sup, d.respostas);
+  const meus = ler_('Colaboradores').filter(function (c) { return c.ativo !== 'N' && c.supervisor === u.id; });
+  const rv = {}, st = {}; meus.forEach(function (c) { rv[c.revenda] = 1; st[c.setor] = 1; });
+  return gravaPesquisa_({ pesquisa: P.id, matricula: 'U:' + u.id, nome: u.nome, revenda: Object.keys(rv).join(', ') || String(u.revendas || ''), setor: Object.keys(st).join(', '), departamento: '', funcao: u.perfil, perfil: 'SUPERVISOR', respostas: JSON.stringify(r), em: agora_() });
+}
+/** Admin: todas as respostas + o total de pessoas por revenda/setor para a taxa de resposta. */
+function resultadosPesquisa_(u) {
+  const P = pesquisaAtual(cfg_(), hoje_());
+  const resp = ler_('Pesquisa').filter(function (r) { return r.pesquisa === P.id; }).map(function (r) { return { matricula: r.matricula, nome: r.nome, revenda: r.revenda, setor: r.setor, departamento: r.departamento, funcao: r.funcao, perfil: r.perfil, respostas: parse_(r.respostas, {}), em: r.em }; });
+  const base = {}; ler_('Colaboradores').forEach(function (c) { if (c.ativo !== 'N' && c.preAdmissao !== 'S') { const k = c.revenda + '|' + c.setor; base[k] = (base[k] || 0) + 1; } });
+  const sups = ler_('Usuarios').filter(function (x) { return x.perfil === 'SUPERVISOR' && x.status === 'ATIVO'; }).length;
+  return { pesquisa: P, respostas: resp, base: base, supervisores: sups };
 }

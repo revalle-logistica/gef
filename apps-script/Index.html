@@ -602,6 +602,25 @@ input:focus,select:focus,textarea:focus{border-color:#0035C4;box-shadow:0 0 0 3p
 button.kpi{font:inherit;text-align:left;cursor:pointer;width:100%;transition:transform .12s,box-shadow .12s}button.kpi:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(37,56,118,.14)}button.kpi em{display:block;font-style:normal;font-size:12px;font-weight:700;color:#0035C4;margin-top:6px;opacity:.85}
 .mc.dx{outline:2px solid var(--er,#c0392b);outline-offset:-2px;background-image:linear-gradient(135deg,transparent 45%,rgba(192,57,43,.55) 46%,rgba(192,57,43,.55) 54%,transparent 55%)}
 .rd{max-height:46vh;overflow:auto;border:1px solid var(--b2,#e3e6ef);border-radius:10px}.rd-l{padding:8px 12px;border-bottom:1px solid var(--b2,#e3e6ef)}.rd-l small{color:var(--b6,#667)}.rd-t{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pq-ban{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:linear-gradient(90deg,#0035C4,#253876);color:#fff;border:0;border-radius:14px;padding:14px 16px;margin:10px 0;font-size:24px;cursor:pointer}
+.pq-ban span{flex:1;display:flex;flex-direction:column;font-size:15px}.pq-ban small{opacity:.85;font-size:13px;margin-top:2px}.pq-ban em{font-style:normal;font-size:12px;opacity:.8;text-decoration:underline;padding:4px}
+.pq-ov{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:200;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:700px){.pq-ov{align-items:center}}
+.pq-box{background:#fff;width:100%;max-width:560px;max-height:92vh;display:flex;flex-direction:column;border-radius:18px 18px 0 0}
+@media(min-width:700px){.pq-box{border-radius:18px}}
+.pq-h{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid #e5e7eb;font-size:16px;color:#253876}
+.pq-b{overflow:auto;padding:6px 18px 10px}.pq-q{padding:12px 0;border-bottom:1px dashed #e5e7eb}.pq-q:last-child{border:0}
+.pq-q p{font-weight:700;color:#1e2a4a;margin-bottom:10px;display:flex;gap:8px}.pq-q p span{flex:none;width:24px;height:24px;border-radius:50%;background:#0035C4;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center}
+.pq-op{display:flex;flex-wrap:wrap;gap:8px}.pq-op button{border:2px solid #d6dcef;background:#F3F4F8;border-radius:12px;padding:11px 14px;font-size:15px;cursor:pointer;color:#1e2a4a}
+.pq-op button.on{border-color:#0035C4;background:#E9EEFB;font-weight:700}
+.pq-q textarea{width:100%;border:2px solid #d6dcef;border-radius:12px;padding:10px;font:inherit;font-size:15px}
+.pq-f{padding:12px 18px;border-top:1px solid #e5e7eb}.pq-f .btn{width:100%;padding:14px;font-size:16px}
+.pq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-bottom:14px}
+.pq-r{padding:16px 18px}.pq-r h3{font-size:15px;color:#253876;margin-bottom:10px}
+.pq-bar{display:grid;grid-template-columns:minmax(120px,1.3fr) 2fr 34px 40px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.pq-bar div{background:#eef1f8;border-radius:6px;height:14px;overflow:hidden}.pq-bar i{display:block;height:100%;background:#0035C4;border-radius:6px}
+.pq-bar b{text-align:right}.pq-bar small{color:#667}
+.pq-c{border-left:3px solid #E4C461;padding:6px 10px;margin:8px 0}.pq-c small{color:#667}
 </style>
 
 </head>
@@ -765,7 +784,7 @@ async function carregar() {
   const r = await call('carregar');
   S.user = r.usuario; S.cfg = r.cfg; S.pedLib = r.pedidosLib || []; S.pend = r.pendentes || 0;
   S.allRevs = r.todasRevendas || []; S.allSets = r.todosSetores || []; S.sups = r.supervisores || []; S.propostas = r.propostas || []; S.sincFerias = r.sincFerias || null;
-  S.qlp = r.qlp || []; S.ferias = r.ferias || []; S.feriados = r.feriados || []; S.ajustes = r.ajustes || [];
+  S.pesq = r.pesquisa || null; S.qlp = r.qlp || []; S.ferias = r.ferias || []; S.feriados = r.feriados || []; S.ajustes = r.ajustes || [];
   if (!S.semana) { const h = hoje(), i = inicioEscala(S.cfg) || h; S.semana = inicioSemana(h > i ? h : i); }
   if (!S.mes) { const h = hoje(), i = inicioEscala(S.cfg) || h; S.mes = (h > i ? h : i).slice(0, 7); }
   S.cols = r.colaboradores.sort((a, b) => (a.revenda + a.nome).localeCompare(b.revenda + b.nome, 'pt'));
@@ -806,11 +825,11 @@ function render() {
   const tabs = [['painel', 'chart', 'Painel'], ['resumo', 'list', 'Resumo'], ['escalas', 'cal', 'Escalas']].concat(dp || an || le ? [] : [['qlp', 'users', 'QLP']]).concat([['mes', 'cal', 'Mês'], ['ferias', 'sun', 'Férias'], ['choques', 'shield', 'Férias × Escala'], ['relacao', 'list', 'Colaboradores']])
     .concat(an || le ? [] : [['cadastro', 'users', 'Cadastro']])
     .concat(!le && (an || (aprovaProp() && S.propostas.length)) ? [['propostas', 'edit', 'Propostas']] : [])
-    .concat(adm || dp ? [['importar', 'up', 'Importar DP']] : []).concat(adm ? [['usuarios', 'key', 'Usuários']] : [])
+    .concat(adm || dp ? [['importar', 'up', 'Importar DP']] : []).concat(adm ? [['usuarios', 'key', 'Usuários'], ['pesquisa', 'chart', 'Pesquisa 5x2']] : [])
     .concat([['regras', 'shield', 'Regras']]);
   if (!tabs.some(t => t[0] === S.view)) S.view = 'escalas';
   const badge = k => k === 'usuarios' && S.pend ? `<em>${S.pend}</em>` : k === 'cadastro' && nPendCad() ? `<em>${nPendCad()}</em>` : k === 'propostas' && propsPend().length ? `<em>${propsPend().length}</em>` : '';
-  const grupos = [['Escala', ['painel', 'resumo', 'escalas', 'mes', 'qlp']], ['Férias', ['ferias', 'choques']], ['Gestão', ['cadastro', 'propostas', 'importar', 'usuarios', 'regras']]];
+  const grupos = [['Escala', ['painel', 'resumo', 'escalas', 'mes', 'qlp']], ['Férias', ['ferias', 'choques']], ['Gestão', ['cadastro', 'propostas', 'importar', 'usuarios', 'pesquisa', 'regras']]];
   const tab = k => tabs.find(t => t[0] === k), atual = tab(S.view) || tabs[0];
   const papel = adm ? 'Administrador' : dp ? 'DP' : an ? 'Analista' : le ? 'Leitura' : 'Supervisor';
   const ini = S.user.nome.split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
@@ -830,7 +849,8 @@ function render() {
   root.querySelector('#scrim').onclick = () => abre(false);
   root.querySelector('[data-a=sair]').onclick = sair;
   root.querySelector('[data-a=senha]').onclick = modalSenha;
-  ({ escalas: vEscalas, qlp: vQlp, mes: vMes, ferias: vFeriasSis, painel: vPainel, relacao: vRelacao, choques: vChoques, cadastro: vCadastro, importar: vImportar, usuarios: vUsuarios, regras: vRegras, propostas: vPropostas, resumo: vResumo })[S.view]($('#main'));
+  ({ escalas: vEscalas, qlp: vQlp, mes: vMes, ferias: vFeriasSis, painel: vPainel, relacao: vRelacao, choques: vChoques, cadastro: vCadastro, importar: vImportar, usuarios: vUsuarios, regras: vRegras, propostas: vPropostas, resumo: vResumo, pesquisa: vPesquisa })[S.view]($('#main'));
+  if (S.pesq && !S.pesq.respondeu && !S.pesqAdiada) bannerPesquisaSup();
 }
 function abrirModal(html, sm) {
   modal.innerHTML = `<div class="mdl${sm ? ' sm' : ''}" role="dialog" aria-modal="true">${html}</div>`;
@@ -1327,6 +1347,78 @@ document.addEventListener('click', e => {
     ocupado(x, async () => { await call('removerPre', { matricula: p.matricula }); S.cols = S.cols.filter(c => c.matricula !== p.matricula); render(); toast('Pré-admissão cancelada.'); });
   }
 });
+/* ---- pesquisa da 1ª semana da 5x2 ---- */
+function formPesquisa(quem, enviar) {
+  const P = pesquisaAtual(S.cfg || {}, hoje()), Q = P.perguntas[quem], R = {};
+  const host = document.createElement('div'); host.className = 'pq-ov';
+  const draw = () => {
+    host.innerHTML = `<div class="pq-box" role="dialog" aria-modal="true"><div class="pq-h"><b>📝 ${esc(P.titulo)}</b><button type="button" class="x" data-pqx aria-label="Fechar">×</button></div>
+      <div class="pq-b">${Q.map((q, i) => `<div class="pq-q"><p><span>${i + 1}</span>${esc(q.t)}</p>${q.tipo === 'texto' ? `<textarea data-pqt="${q.id}" rows="3" maxlength="1000" placeholder="Escreva aqui">${esc(R[q.id] || '')}</textarea>` :
+        `<div class="pq-op">${q.op.map(o => { const on = q.tipo === 'um' ? R[q.id] === o.v : (R[q.id] || []).includes(o.v); return `<button type="button" class="${on ? 'on' : ''}" data-pq="${q.id}" data-v="${o.v}">${esc(o.t)}</button>`; }).join('')}</div>`}</div>`).join('')}</div>
+      <div class="pq-f"><button type="button" class="btn pr" data-pqok ${R[Q[0].id] ? '' : 'disabled'}>Enviar resposta</button></div></div>`;
+  };
+  draw(); document.body.appendChild(host);
+  host.addEventListener('input', e => { const t = e.target.closest('[data-pqt]'); if (t) R[t.dataset.pqt] = t.value; });
+  host.addEventListener('click', async e => {
+    if (e.target.closest('[data-pqx]') || e.target === host) return host.remove();
+    const b = e.target.closest('[data-pq]');
+    if (b) { const q = Q.find(x => x.id === b.dataset.pq), v = b.dataset.v;
+      if (q.tipo === 'um') R[q.id] = v;
+      else { let a = R[q.id] || []; a = a.includes(v) ? a.filter(x => x !== v) : (v === 'nada' ? [v] : a.filter(x => x !== 'nada').concat(v)); R[q.id] = a; }
+      const y = host.querySelector('.pq-b').scrollTop; draw(); host.querySelector('.pq-b').scrollTop = y; return; }
+    const ok = e.target.closest('[data-pqok]');
+    if (ok) { ok.disabled = true; ok.textContent = 'Enviando…';
+      try { await enviar(R); host.innerHTML = '<div class="pq-box" style="text-align:center;padding:36px 22px"><div style="font-size:52px">🙏</div><h3 style="margin:10px 0 6px">Obrigado!</h3><p class="hint">Sua resposta foi enviada.</p><button type="button" class="btn pr" data-pqx style="margin-top:14px">Fechar</button></div>'; }
+      catch (er) { ok.disabled = false; ok.textContent = 'Enviar resposta'; alert(er.message); } }
+  });
+}
+function bannerPesquisaSup() {
+  const m = $('#main'); if (!m || m.querySelector('.pq-ban')) return;
+  const d = document.createElement('div');
+  d.innerHTML = `<button type="button" class="pq-ban" style="margin:0 0 14px">📝 <span><b>${esc(S.pesq.titulo)}</b><small>Conte como foi na sua equipe. Leva 1 minuto.</small></span><em data-pqlater title="Responder depois">depois</em>›</button>`;
+  const b = d.firstElementChild; m.prepend(b);
+  b.onclick = e => { if (e.target.closest('[data-pqlater]')) { S.pesqAdiada = true; b.remove(); return; }
+    formPesquisa('sup', async resp => { await call('responderPesquisaSup', { respostas: resp }); S.pesq.respondeu = true; b.remove(); }); };
+}
+async function vPesquisa(m) {
+  m.innerHTML = '<div class="card" style="padding:30px;text-align:center"><span class="spin"></span></div>';
+  let R; try { R = await call('resultadosPesquisa'); } catch (e) { m.innerHTML = `<div class="msgbox">${esc(e.message)}</div>`; return; }
+  const F = S.pqF = S.pqF || { perfil: 'COLABORADOR', rev: '', setor: '' }, P = R.pesquisa;
+  const draw = () => {
+    const quem = F.perfil === 'SUPERVISOR' ? 'sup' : 'colab', Q = P.perguntas[quem];
+    const L = R.respostas.filter(r => r.perfil === F.perfil && (!F.rev || String(r.revenda).split(', ').includes(F.rev)) && (!F.setor || String(r.setor).split(', ').includes(F.setor)));
+    const revs = uniq(R.respostas.flatMap(r => String(r.revenda).split(', ')).filter(Boolean)), sets = uniq(R.respostas.flatMap(r => String(r.setor).split(', ')).filter(Boolean));
+    let base = 0; Object.keys(R.base).forEach(k => { const [rv, st] = k.split('|'); if ((!F.rev || rv === F.rev) && (!F.setor || st === F.setor)) base += R.base[k]; });
+    if (F.perfil === 'SUPERVISOR') base = R.supervisores;
+    const nb = L.filter(r => r.respostas.geral === 'boa').length, nd = L.filter(r => r.respostas.geral === 'dificil').length, pc = x => L.length ? Math.round(x / L.length * 100) : 0;
+    const barras = q => { const tot = q.tipo === 'varios' ? L.length : L.filter(r => r.respostas[q.id]).length;
+      const linhas = q.op.map(o => { const n = L.filter(r => q.tipo === 'um' ? r.respostas[q.id] === o.v : (r.respostas[q.id] || []).includes(o.v)).length; return { o, n, p: tot ? Math.round(n / tot * 100) : 0 }; });
+      if (q.tipo === 'varios') linhas.sort((a, b) => b.n - a.n);
+      return `<div class="card pq-r"><h3>${esc(q.t.replace(/ \(pode marcar.*\)/, ''))}</h3>${linhas.map(x => `<div class="pq-bar"><span>${esc(x.o.t)}</span><div><i style="width:${x.p}%"></i></div><b>${x.n}</b><small>${x.p}%</small></div>`).join('')}</div>`; };
+    const coms = L.filter(r => r.respostas.comentario).sort((a, b) => String(b.em).localeCompare(String(a.em)));
+    m.innerHTML = `<div class="card" style="padding:16px 18px;margin-bottom:14px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+        <div class="mn-seg" style="margin:0"><button type="button" data-pf="COLABORADOR" class="${F.perfil === 'COLABORADOR' ? 'on' : ''}">👷 Colaboradores</button><button type="button" data-pf="SUPERVISOR" class="${F.perfil === 'SUPERVISOR' ? 'on' : ''}">🧑‍💼 Supervisores</button></div>
+        <label class="f">Revenda<select data-pr><option value="">Todas</option>${revs.map(x => `<option ${F.rev === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        <label class="f">Departamento<select data-ps><option value="">Todos</option>${sets.map(x => `<option ${F.setor === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        <span style="flex:1"></span><button type="button" class="btn sm" data-pxls>⬇ Excel</button><button type="button" class="btn sm" data-plink>🔗 Link para o colaborador</button></div>
+        <p class="hint" style="margin-top:8px">${esc(P.titulo)} · aberta até ${dataBr(P.ate)}${P.ativa ? '' : ' (encerrada)'}. O colaborador responde no link da escala; o supervisor, aqui no GEF.</p></div>
+      <div class="kpis" style="margin-bottom:14px"><div class="kpi"><small>Respostas</small><b>${L.length}</b><small>de ${base} (${base ? Math.round(L.length / base * 100) : 0}%)</small></div>
+        <div class="kpi"><small>😀 Boa</small><b>${pc(nb)}%</b><small>${nb} pessoa(s)</small></div><div class="kpi"><small>😐 Mais ou menos</small><b>${pc(L.length - nb - nd)}%</b><small>${L.length - nb - nd} pessoa(s)</small></div><div class="kpi"><small>😟 Difícil</small><b>${pc(nd)}%</b><small>${nd} pessoa(s)</small></div></div>
+      ${L.length ? `<div class="pq-grid">${Q.filter(q => q.tipo !== 'texto').map(barras).join('')}</div>
+      <div class="card pq-r"><h3>💬 Comentários (${coms.length})</h3>${coms.length ? coms.map(r => `<div class="pq-c"><p>${esc(r.respostas.comentario)}</p><small>${esc(r.nome)} · ${esc(r.funcao)} · ${esc(r.revenda)}${r.setor ? ' · ' + esc(r.setor) : ''}</small></div>`).join('') : '<p class="hint">Nenhum comentário ainda.</p>'}</div>`
+      : '<div class="msgbox">Ainda não há respostas com esse filtro.</div>'}`;
+    m.querySelectorAll('[data-pf]').forEach(b => { b.onclick = () => { F.perfil = b.dataset.pf; draw(); }; });
+    m.querySelector('[data-pr]').onchange = e => { F.rev = e.target.value; draw(); };
+    m.querySelector('[data-ps]').onchange = e => { F.setor = e.target.value; draw(); };
+    m.querySelector('[data-plink]').onclick = () => { const u = (S.cfg.LINK_SISTEMA || location.origin + location.pathname).replace(/\/?$/, '/') + '?minha=1'; navigator.clipboard && navigator.clipboard.writeText(u); toast(`Link copiado: <b>${esc(u)}</b><br>O colaborador entra com revenda e matrícula e responde na própria tela da escala.`); };
+    m.querySelector('[data-pxls]').onclick = () => loadXLSX().then(X => { const wb = X.utils.book_new();
+      ['colab', 'sup'].forEach(qk => { const per = qk === 'sup' ? 'SUPERVISOR' : 'COLABORADOR', Qs = P.perguntas[qk], nomeOp = (q, v) => (q.op.find(o => o.v === v) || { t: v }).t;
+        const rows = R.respostas.filter(r => r.perfil === per).map(r => [r.nome, r.funcao, r.revenda, r.setor, r.em].concat(Qs.map(q => q.tipo === 'um' ? nomeOp(q, r.respostas[q.id]) : q.tipo === 'varios' ? (r.respostas[q.id] || []).map(v => nomeOp(q, v)).join('; ') : r.respostas[q.id] || '')));
+        X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Nome', 'Função', 'Revenda', 'Departamento', 'Respondido em'].concat(Qs.map(q => q.t))].concat(rows)), per === 'SUPERVISOR' ? 'Supervisores' : 'Colaboradores'); });
+      X.writeFile(wb, 'Pesquisa_5x2_semana1_' + hoje() + '.xlsx'); }).catch(er => toast(er.message, true));
+  };
+  draw();
+}
 function abrirEditor(mat) {
   const c = S.cols.find(x => x.matricula === mat);
   if (!c) return;
@@ -3196,6 +3288,7 @@ async function telaMinha(tk, porMatricula) {
         <div class="mn-nav"><button type="button" class="btn sm" data-m="${pv}" ${pv ? '' : 'disabled'} aria-label="Mês anterior">‹</button><b>${nomeMes(ym)}</b><button type="button" class="btn sm" data-m="${nx}" ${podeNx ? '' : 'disabled'} aria-label="Próximo mês">›</button></div>
         <div class="mn-res"><span><b>${n('T')}</b> ${n('T') === 1 ? 'dia' : 'dias'} de trabalho</span><span><b>${n('F')}</b> ${n('F') === 1 ? 'folga' : 'folgas'}</span>${n('FER') ? `<span><b>${n('FER')}</b> ${n('FER') === 1 ? 'dia' : 'dias'} de férias</span>` : ''}</div>
         ${n('A') ? `<div class="msgbox" style="margin:10px 0;background:#fff7e0;border:1px solid #f1d27a">📢 A escala a partir de <b>${dataBr(isoMaisDias(limE, 1)).slice(0, 5)}</b> ainda não foi liberada. <b>Aguarde a liberação da nova escala.</b>${n('FER') ? ' Suas férias já programadas aparecem normalmente.' : ''}</div>` : ''}
+        ${D.pesquisa && !D.pesquisa.respondeu ? `<button type="button" class="pq-ban" data-pesq>📝 <span><b>${esc(D.pesquisa.titulo)}</b><small>Conta pra gente em 1 minuto. Sua opinião ajuda a melhorar.</small></span>›</button>` : ''}
         <div class="mn-seg"><button type="button" data-mv="cal" class="${modo === 'cal' ? 'on' : ''}">📅 Calendário</button><button type="button" data-mv="lista" class="${modo === 'lista' ? 'on' : ''}">☰ Lista</button></div>
         ${modo === 'cal' ? calendario(dias, DD) : `<div class="mn-l">${linhas(DD.filter(x => ym !== hj.slice(0, 7) || x[0] >= isoMaisDias(hj, -3)))}</div>`}
         <p class="hint" style="text-align:center;margin:14px 0 4px">A escala pode mudar. Abra este link sempre que precisar conferir.<br>Dúvidas? Fale com seu supervisor.</p></div></div>`;
@@ -3204,6 +3297,7 @@ async function telaMinha(tk, porMatricula) {
     const sai = root.querySelector('[data-sair]'); if (sai) sai.onclick = () => { try { localStorage.removeItem('gef_minha'); } catch (e) { /* nada */ } telaConsulta(); };
     root.querySelectorAll('[data-mv]').forEach(b => { b.onclick = () => { modo = b.dataset.mv; try { localStorage.setItem('gef_minha_modo', modo); } catch (e) { /* sem armazenamento */ } desenha(); }; });
     root.querySelectorAll('[data-md]').forEach(b => { b.onclick = () => { sel = b.dataset.md; desenha(); }; });
+    const pq = root.querySelector('[data-pesq]'); if (pq) pq.onclick = () => formPesquisa('colab', async resp => { await call('responderPesquisa', Object.assign({ respostas: resp }, porMatricula ? tk : { token: tk })); D.pesquisa.respondeu = true; desenha(); });
   };
   desenha();
 }

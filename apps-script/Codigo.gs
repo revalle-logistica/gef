@@ -25,6 +25,7 @@ const ABAS = {
   Ferias: ['id', 'matricula', 'inicio', 'fim', 'obs', 'criadoPor', 'criadoEm'],
   Feriados: ['id', 'revenda', 'data', 'descricao', 'criadoPor', 'criadoEm', 'tipo', 'validacao', 'contaAlerta', 'obs', 'origem'],
   Ajustes: ['matricula', 'data', 'tipo', 'ent', 'sai', 'int', 'por', 'em'],
+  Pesquisa: ['pesquisa', 'matricula', 'nome', 'revenda', 'setor', 'departamento', 'funcao', 'perfil', 'respostas', 'em'],
   Links: ['token', 'matricula', 'ativo', 'criadoPor', 'criadoEm', 'acessos', 'ultimoAcesso'],
   FeriasPeriodos: ['id', 'revenda', 'sig', 'codigo', 'nome', 'depto', 'setorF', 'grupo', 'cargo', 'admissao', 'ativoDP', 'situacao', 'local', 'turno',
     'iniAq', 'fimAq', 'prazo', 'direito', 'abono', 'gozados', 'saldo', 'origem', 'ano', 'sugestao', 'plano', 'conf', 'por', 'em',
@@ -102,7 +103,7 @@ function include(nome) { return HtmlService.createHtmlOutputFromFile(nome).getCo
 function regrasFonte() {
   return 'var DIAS_SEMANA=' + JSON.stringify(DIAS_SEMANA) + ';var DIAS_CURTO=' + JSON.stringify(DIAS_CURTO) +
     ';var VISOES=' + JSON.stringify(VISOES) + ';var PREFIXO_DEPTO=' + JSON.stringify(PREFIXO_DEPTO) + ';var TURNOS_ORDEM=' + JSON.stringify(TURNOS_ORDEM) + ';var ORDEM_SEMANA=' + JSON.stringify(ORDEM_SEMANA) + ';var MESES_NOME=' + JSON.stringify(MESES_NOME) + ';\n' +
-    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal, semanaConferencia, maxDomingosSeguidos, janelaDomingo, domingoDe, revezamentoDomingo, domingoNoturnoDescansa, msgsDomingo].map(function (f) { return f.toString(); }).join('\n');
+    [inicioSemana, diaDoOffset, inicioEscala, assinaturaEscala, prontidaoColab, contaNaProntidao, nomeMesAno, prazosLiberacao, prazoAtual, situacaoLiberacao, hmParaMin, minParaHm, calcDia, minutosCfg, ehEntregaCampo, parametrosRegra, limiteFerias, bloqueiosFerias, cicloEscala, podeEditarEscala, janelaEscala, escalaPublicadaAte, horasCfgMin, validarEscala, semanaModelo, periodosDe, periodoNaData, aplicarPeriodo, normTxt, turnoTag, deptoProprio, areaDeptoProprio, areaSetor, papelEntrega, ehSede, pendenciasCadastro, visaoColaborador, codigoMatricula, isoMaisDias, diaSemanaIso, segundaDaSemana, diasDoMes, feriadoConta, diaEfetivo, semanaEfetiva, avisosSemana, validarSemanaReal, semanaConferencia, maxDomingosSeguidos, janelaDomingo, domingoDe, revezamentoDomingo, domingoNoturnoDescansa, msgsDomingo, pesquisaAtual, limpaRespostas].map(function (f) { return f.toString(); }).join('\n');
 }
 
 /** Rode uma vez no editor para criar a base e ver o link da planilha. */
@@ -111,7 +112,7 @@ function setup() { Logger.log('Base de dados: ' + ss_().getUrl()); }
 /* ---------------- roteador ---------------- */
 // rotas montadas na chamada (as funções ficam em outros arquivos .gs)
 function rotas_() {
-  return { PUBLICAS: { registrar: registrar_, login: login_, minhaEscala: minhaEscala_, revendasEscala: revendasEscala_, centralFeed: centralFeed_, alertaPrazo: alertasDiarios_, ajusteInicio: ajusteInicioEscala_, diagProntidao: diagProntidao_, ajusteFeriasManuais: ajusteFeriasManuais_, abrirAnoFerias: feriasAbrirAnoAuto_ }, PRIVADAS: {
+  return { PUBLICAS: { registrar: registrar_, login: login_, minhaEscala: minhaEscala_, responderPesquisa: responderPesquisaColab_, revendasEscala: revendasEscala_, centralFeed: centralFeed_, alertaPrazo: alertasDiarios_, ajusteInicio: ajusteInicioEscala_, diagProntidao: diagProntidao_, ajusteFeriasManuais: ajusteFeriasManuais_, abrirAnoFerias: feriasAbrirAnoAuto_ }, PRIVADAS: {
   gerarLink: { f: gerarLink_ },
   gerarLinksLote: { f: gerarLinksLote_ },
   carregar: { f: carregar_ },
@@ -130,6 +131,8 @@ function rotas_() {
   vistoDP: { f: vistoDP_, admin: true, dp: true },
   importar: { f: importar_, admin: true, dp: true },
   criarPreAdmissao: { f: criarPreAdmissao_ },
+  responderPesquisaSup: { f: responderPesquisaSup_ },
+  resultadosPesquisa: { f: resultadosPesquisa_, admin: true },
   vincularPre: { f: vincularPre_, admin: true, dp: true },
   removerPre: { f: removerPre_ },
   atualizarDoDP: { f: atualizarDoDP_, admin: true, dp: true },
@@ -368,7 +371,7 @@ function carregar_(u) {
   const revsU = uniq_(cols.map(function (c) { return c.revenda; }));
   const qlp = ler_('QLP').filter(function (q) { return veTudo_(u) || revsU.indexOf(q.revenda) >= 0; }).map(qlpPublico_);
   const cfgP = Object.assign({}, cfg); delete cfgP.ESCALA_PEDIDOS;
-  const r = { usuario: publico_(u), cfg: cfgP, pedidosLib: pedidosVisiveis_(u, cfg), colaboradores: cols, ferias: ferias, feriados: feriados, ajustes: ajustes, qlp: qlp, propostas: propostasDoUsuario_(u, vis) };
+  const r = { usuario: publico_(u), cfg: cfgP, pedidosLib: pedidosVisiveis_(u, cfg), colaboradores: cols, ferias: ferias, feriados: feriados, ajustes: ajustes, qlp: qlp, propostas: propostasDoUsuario_(u, vis), pesquisa: u.perfil === 'SUPERVISOR' ? statusPesquisa_('U:' + u.id) : null };
   if (u.perfil === 'ANALISTA') { const ids = {}; cols.forEach(function (c) { if (c.supervisor) ids[c.supervisor] = 1; }); r.supervisores = ler_('Usuarios').filter(function (x) { return ids[x.id]; }).map(function (x) { return { id: x.id, nome: x.nome, perfil: x.perfil, revendas: [] }; }); }
   if (veTudo_(u)) {
     r.sincFerias = parse_(PropertiesService.getScriptProperties().getProperty('FERIAS_SINC'), null);
@@ -1311,6 +1314,8 @@ function dadosMinha_(c) {
     ferias: ler_('Ferias').filter(function (f) { return f.matricula === c.matricula; }).map(function (f) { return { inicio: f.inicio, fim: f.fim }; }),
     feriados: ler_('Feriados').filter(function (f) { return f.revenda === c.revenda; }).map(function (f) { return { data: f.data, descricao: f.descricao, tipo: f.tipo, contaAlerta: f.contaAlerta }; }),
     ajustes: ler_('Ajustes').filter(function (a) { return a.matricula === c.matricula && a.data >= desde; }).map(function (a) { return { data: a.data, tipo: a.tipo, ent: a.ent, sai: a.sai, int: a.int }; })
+,
+    pesquisa: statusPesquisa_(c.matricula)
   };
 }
 
@@ -1641,6 +1646,50 @@ function replicarSemana_(u, d) {
 /** Férias da pessoa na aba Ferias (inclui as vindas do módulo de programação), para as regras da escala. */
 function ferias_(mat) {
   return ler_('Ferias').filter(function (f) { return String(f.matricula) === String(mat); }).map(function (f) { return { inicio: String(f.inicio || ''), fim: String(f.fim || '') }; });
+}
+
+/* ---------------- pesquisa da 1ª semana da 5x2 ---------------- */
+function statusPesquisa_(chave) {
+  const P = pesquisaAtual(cfg_(), hoje_());
+  if (!P.ativa) return null;
+  return { id: P.id, titulo: P.titulo, respondeu: ler_('Pesquisa').some(function (r) { return r.pesquisa === P.id && r.matricula === chave; }) };
+}
+function gravaPesquisa_(linha) {
+  return comLock_(function () {
+    const L = ler_('Pesquisa').filter(function (r) { return !(r.pesquisa === linha.pesquisa && r.matricula === linha.matricula); });
+    L.push(linha); gravarTudo_('Pesquisa', L);
+    return { ok: true };
+  });
+}
+/** Colaborador responde pelo link da escala (token ou revenda + matrícula). Uma resposta por pessoa; responder de novo substitui. */
+function responderPesquisaColab_(d) {
+  const P = pesquisaAtual(cfg_(), hoje_());
+  if (!P.ativa) throw new Error('A pesquisa já foi encerrada. Obrigado!');
+  let c;
+  if (d.token) {
+    const l = ler_('Links').filter(function (x) { return x.token === String(d.token) && x.ativo === 'S'; })[0];
+    c = l && ler_('Colaboradores').filter(function (x) { return x.matricula === l.matricula && x.ativo !== 'N'; })[0];
+    if (!c) throw new Error('Link inválido.');
+  } else c = colabPorMatricula_(d.revenda, d.matricula);
+  const r = limpaRespostas(P.perguntas.colab, d.respostas);
+  return gravaPesquisa_({ pesquisa: P.id, matricula: c.matricula, nome: c.nome, revenda: c.revenda, setor: c.setor, departamento: c.departamento, funcao: c.funcao, perfil: 'COLABORADOR', respostas: JSON.stringify(r), em: agora_() });
+}
+/** Supervisor (ou analista) responde dentro do GEF. */
+function responderPesquisaSup_(u, d) {
+  const P = pesquisaAtual(cfg_(), hoje_());
+  if (!P.ativa) throw new Error('A pesquisa já foi encerrada.');
+  const r = limpaRespostas(P.perguntas.sup, d.respostas);
+  const meus = ler_('Colaboradores').filter(function (c) { return c.ativo !== 'N' && c.supervisor === u.id; });
+  const rv = {}, st = {}; meus.forEach(function (c) { rv[c.revenda] = 1; st[c.setor] = 1; });
+  return gravaPesquisa_({ pesquisa: P.id, matricula: 'U:' + u.id, nome: u.nome, revenda: Object.keys(rv).join(', ') || String(u.revendas || ''), setor: Object.keys(st).join(', '), departamento: '', funcao: u.perfil, perfil: 'SUPERVISOR', respostas: JSON.stringify(r), em: agora_() });
+}
+/** Admin: todas as respostas + o total de pessoas por revenda/setor para a taxa de resposta. */
+function resultadosPesquisa_(u) {
+  const P = pesquisaAtual(cfg_(), hoje_());
+  const resp = ler_('Pesquisa').filter(function (r) { return r.pesquisa === P.id; }).map(function (r) { return { matricula: r.matricula, nome: r.nome, revenda: r.revenda, setor: r.setor, departamento: r.departamento, funcao: r.funcao, perfil: r.perfil, respostas: parse_(r.respostas, {}), em: r.em }; });
+  const base = {}; ler_('Colaboradores').forEach(function (c) { if (c.ativo !== 'N' && c.preAdmissao !== 'S') { const k = c.revenda + '|' + c.setor; base[k] = (base[k] || 0) + 1; } });
+  const sups = ler_('Usuarios').filter(function (x) { return x.perfil === 'SUPERVISOR' && x.status === 'ATIVO'; }).length;
+  return { pesquisa: P, respostas: resp, base: base, supervisores: sups };
 }
 
 
@@ -3281,6 +3330,40 @@ function validarSemanaReal(sem, ctx) {
   var e = v.msgs.some(function (m) { return m.nivel === 'erro'; }), a = v.msgs.some(function (m) { return m.nivel === 'alerta'; });
   v.status = e ? 'ERRO' : a ? 'ALERTA' : 'OK';
   return v;
+}
+
+/* ---------------- pesquisa da 1ª semana da 5x2 ---------------- */
+/** Perguntas da pesquisa (colaborador pelo link da escala; supervisor pelo GEF). Ativa até PESQUISA_ATE (padrão 30/12/2026). */
+function pesquisaAtual(cfg, hoje) {
+  var ate = String((cfg && cfg.PESQUISA_ATE) || '2026-12-30');
+  var esc3 = [{ v: 'boa', t: '😀 Boa' }, { v: 'media', t: '😐 Mais ou menos' }, { v: 'dificil', t: '😟 Difícil' }];
+  return { id: '5x2-semana1', titulo: 'Como foi a 1ª semana da escala 5x2?', ate: ate, ativa: !hoje || hoje <= ate, perguntas: {
+    colab: [
+      { id: 'geral', t: 'Como foi a sua primeira semana na escala 5x2?', tipo: 'um', op: esc3 },
+      { id: 'folgas', t: 'Você conseguiu folgar os 2 dias da semana?', tipo: 'um', op: [{ v: 'sim', t: '✅ Sim, os 2' }, { v: 'um', t: '☝️ Só 1' }, { v: 'nao', t: '❌ Não folguei' }] },
+      { id: 'horario', t: 'Seu horário de entrada e saída foi cumprido?', tipo: 'um', op: [{ v: 'sim', t: '✅ Sim' }, { v: 'as_vezes', t: '⏰ Às vezes passei do horário' }, { v: 'nao', t: '❌ Quase nunca' }] },
+      { id: 'desafios', t: 'O que foi mais difícil? (pode marcar mais de um)', tipo: 'varios', op: [{ v: 'transporte', t: '🚌 Transporte / deslocamento' }, { v: 'entrada', t: '⏰ Horário de entrada' }, { v: 'saida', t: '🌙 Sair tarde / hora extra' }, { v: 'dia_folga', t: '📅 Dia da folga' }, { v: 'carga', t: '💪 Muito trabalho no dia' }, { v: 'comunicacao', t: '📢 Entender a escala' }, { v: 'familia', t: '🏠 Rotina com a família' }, { v: 'nada', t: '👍 Nada, foi tranquilo' }] },
+      { id: 'comentario', t: 'Quer contar mais alguma coisa? (opcional)', tipo: 'texto' }
+    ],
+    sup: [
+      { id: 'geral', t: 'Como foi a primeira semana da 5x2 na sua equipe?', tipo: 'um', op: esc3 },
+      { id: 'cobertura', t: 'A equipe foi suficiente para atender a operação?', tipo: 'um', op: [{ v: 'sim', t: '✅ Sim, todos os dias' }, { v: 'alguns', t: '⚠️ Faltou gente em alguns dias' }, { v: 'maioria', t: '❌ Faltou na maioria dos dias' }] },
+      { id: 'extra', t: 'Precisou de hora extra além do combinado?', tipo: 'um', op: [{ v: 'nao', t: '✅ Não' }, { v: 'pouca', t: '⏰ Pouca' }, { v: 'muita', t: '❌ Muita' }] },
+      { id: 'desafios', t: 'Quais foram os maiores desafios? (pode marcar mais de um)', tipo: 'varios', op: [{ v: 'folgas', t: 'Cobrir as folgas' }, { v: 'faltas', t: 'Faltas / atestados' }, { v: 'extra', t: 'Hora extra / banco de horas' }, { v: 'entregas', t: 'Rotas e entregas atrasadas' }, { v: 'domingo', t: 'Domingo / revezamento' }, { v: 'pontos', t: 'Pontos de apoio / puxada' }, { v: 'gef', t: 'Usar o GEF' }, { v: 'comunicacao', t: 'Comunicação com o time' }] },
+      { id: 'comentario', t: 'O que precisamos ajustar? (opcional)', tipo: 'texto' }
+    ] } };
+}
+/** Confere e limpa as respostas conforme as perguntas. */
+function limpaRespostas(pergs, r) {
+  var o = {}; r = r || {};
+  pergs.forEach(function (q) {
+    var v = r[q.id], ok = (q.op || []).map(function (x) { return x.v; });
+    if (q.tipo === 'um') { if (ok.indexOf(v) >= 0) o[q.id] = v; }
+    else if (q.tipo === 'varios') { o[q.id] = (Array.isArray(v) ? v : []).filter(function (x, i, a) { return ok.indexOf(x) >= 0 && a.indexOf(x) === i; }); }
+    else o[q.id] = String(v || '').trim().slice(0, 1000);
+  });
+  if (!o.geral) throw new Error('Responda pelo menos a primeira pergunta.');
+  return o;
 }
 
 /* ---------------- revezamento de domingo ---------------- */

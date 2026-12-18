@@ -468,6 +468,40 @@ function validarSemanaReal(sem, ctx) {
   return v;
 }
 
+/* ---------------- pesquisa da 1ª semana da 5x2 ---------------- */
+/** Perguntas da pesquisa (colaborador pelo link da escala; supervisor pelo GEF). Ativa até PESQUISA_ATE (padrão 30/12/2026). */
+function pesquisaAtual(cfg, hoje) {
+  var ate = String((cfg && cfg.PESQUISA_ATE) || '2026-12-30');
+  var esc3 = [{ v: 'boa', t: '😀 Boa' }, { v: 'media', t: '😐 Mais ou menos' }, { v: 'dificil', t: '😟 Difícil' }];
+  return { id: '5x2-semana1', titulo: 'Como foi a 1ª semana da escala 5x2?', ate: ate, ativa: !hoje || hoje <= ate, perguntas: {
+    colab: [
+      { id: 'geral', t: 'Como foi a sua primeira semana na escala 5x2?', tipo: 'um', op: esc3 },
+      { id: 'folgas', t: 'Você conseguiu folgar os 2 dias da semana?', tipo: 'um', op: [{ v: 'sim', t: '✅ Sim, os 2' }, { v: 'um', t: '☝️ Só 1' }, { v: 'nao', t: '❌ Não folguei' }] },
+      { id: 'horario', t: 'Seu horário de entrada e saída foi cumprido?', tipo: 'um', op: [{ v: 'sim', t: '✅ Sim' }, { v: 'as_vezes', t: '⏰ Às vezes passei do horário' }, { v: 'nao', t: '❌ Quase nunca' }] },
+      { id: 'desafios', t: 'O que foi mais difícil? (pode marcar mais de um)', tipo: 'varios', op: [{ v: 'transporte', t: '🚌 Transporte / deslocamento' }, { v: 'entrada', t: '⏰ Horário de entrada' }, { v: 'saida', t: '🌙 Sair tarde / hora extra' }, { v: 'dia_folga', t: '📅 Dia da folga' }, { v: 'carga', t: '💪 Muito trabalho no dia' }, { v: 'comunicacao', t: '📢 Entender a escala' }, { v: 'familia', t: '🏠 Rotina com a família' }, { v: 'nada', t: '👍 Nada, foi tranquilo' }] },
+      { id: 'comentario', t: 'Quer contar mais alguma coisa? (opcional)', tipo: 'texto' }
+    ],
+    sup: [
+      { id: 'geral', t: 'Como foi a primeira semana da 5x2 na sua equipe?', tipo: 'um', op: esc3 },
+      { id: 'cobertura', t: 'A equipe foi suficiente para atender a operação?', tipo: 'um', op: [{ v: 'sim', t: '✅ Sim, todos os dias' }, { v: 'alguns', t: '⚠️ Faltou gente em alguns dias' }, { v: 'maioria', t: '❌ Faltou na maioria dos dias' }] },
+      { id: 'extra', t: 'Precisou de hora extra além do combinado?', tipo: 'um', op: [{ v: 'nao', t: '✅ Não' }, { v: 'pouca', t: '⏰ Pouca' }, { v: 'muita', t: '❌ Muita' }] },
+      { id: 'desafios', t: 'Quais foram os maiores desafios? (pode marcar mais de um)', tipo: 'varios', op: [{ v: 'folgas', t: 'Cobrir as folgas' }, { v: 'faltas', t: 'Faltas / atestados' }, { v: 'extra', t: 'Hora extra / banco de horas' }, { v: 'entregas', t: 'Rotas e entregas atrasadas' }, { v: 'domingo', t: 'Domingo / revezamento' }, { v: 'pontos', t: 'Pontos de apoio / puxada' }, { v: 'gef', t: 'Usar o GEF' }, { v: 'comunicacao', t: 'Comunicação com o time' }] },
+      { id: 'comentario', t: 'O que precisamos ajustar? (opcional)', tipo: 'texto' }
+    ] } };
+}
+/** Confere e limpa as respostas conforme as perguntas. */
+function limpaRespostas(pergs, r) {
+  var o = {}; r = r || {};
+  pergs.forEach(function (q) {
+    var v = r[q.id], ok = (q.op || []).map(function (x) { return x.v; });
+    if (q.tipo === 'um') { if (ok.indexOf(v) >= 0) o[q.id] = v; }
+    else if (q.tipo === 'varios') { o[q.id] = (Array.isArray(v) ? v : []).filter(function (x, i, a) { return ok.indexOf(x) >= 0 && a.indexOf(x) === i; }); }
+    else o[q.id] = String(v || '').trim().slice(0, 1000);
+  });
+  if (!o.geral) throw new Error('Responda pelo menos a primeira pergunta.');
+  return o;
+}
+
 /* ---------------- revezamento de domingo ---------------- */
 /** A semana de conferência das 2 folgas vai de segunda a domingo. */
 function semanaConferencia(iso) { return segundaDaSemana(iso); }
