@@ -1118,8 +1118,9 @@ function responderPesquisaColab_(d) {
     c = l && ler_('Colaboradores').filter(function (x) { return x.matricula === l.matricula && x.ativo !== 'N'; })[0];
     if (!c) throw new Error('Link inválido.');
   } else c = colabPorMatricula_(d.revenda, d.matricula);
-  const r = limpaRespostas(P.perguntas.colab, d.respostas);
-  return gravaPesquisa_({ pesquisa: P.id, matricula: c.matricula, nome: c.nome, revenda: c.revenda, setor: c.setor, departamento: c.departamento, funcao: c.funcao, perfil: 'COLABORADOR', respostas: JSON.stringify(r), em: agora_() });
+  const lider = d.perfil === 'SUPERVISOR';
+  const r = limpaRespostas(lider ? P.perguntas.sup : P.perguntas.colab, d.respostas);
+  return gravaPesquisa_({ pesquisa: P.id, matricula: (lider ? 'L:' : '') + c.matricula, nome: c.nome, revenda: c.revenda, setor: c.setor, departamento: c.departamento, funcao: c.funcao, perfil: lider ? 'SUPERVISOR' : 'COLABORADOR', respostas: JSON.stringify(r), em: agora_() });
 }
 /** Supervisor (ou analista) responde dentro do GEF. */
 function responderPesquisaSup_(u, d) {
