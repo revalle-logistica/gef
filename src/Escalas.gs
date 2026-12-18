@@ -1112,6 +1112,12 @@ function gravaPesquisa_(linha) {
 function responderPesquisaColab_(d) {
   const P = pesquisaAtual(cfg_(), hoje_());
   if (!P.ativa) throw new Error('A pesquisa já foi encerrada. Obrigado!');
+  if (d.perfil === 'SUPERVISOR' && !d.matricula && !d.token) {
+    const rev = String(d.revenda || '').trim();
+    if (!ler_('Colaboradores').some(function (x) { return x.ativo !== 'N' && x.revenda === rev; })) throw new Error('Escolha a sua revenda.');
+    const r0 = limpaRespostas(P.perguntas.sup, d.respostas);
+    return gravaPesquisa_({ pesquisa: P.id, matricula: 'A:' + Utilities.getUuid(), nome: 'Liderança (sem identificação)', revenda: rev, setor: '', departamento: '', funcao: 'LIDERANÇA', perfil: 'SUPERVISOR', respostas: JSON.stringify(r0), em: agora_() });
+  }
   let c;
   if (d.token) {
     const l = ler_('Links').filter(function (x) { return x.token === String(d.token) && x.ativo === 'S'; })[0];

@@ -3218,12 +3218,14 @@ async function telaPesquisaPublica() {
         <div style="text-align:center;font-size:46px">😀 😐 😟</div>
         <p style="text-align:center;margin:0">${lider ? 'Supervisor/líder: conte como foi a 1ª semana da 5x2 na sua equipe. Leva 1 minuto.' : 'Conta pra gente como foi a sua 1ª semana. Leva 1 minuto.'}</p>
         <label class="f"><span>Sua revenda</span><select name="rev" required><option value="">Escolha…</option>${R.revendas.map(r => `<option${rev === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
-        <label class="f"><span>Sua matrícula</span><input name="mat" inputmode="numeric" autocomplete="off" placeholder="Ex.: 131" required></label>
+        ${lider ? '' : '<label class="f"><span>Sua matrícula</span><input name="mat" inputmode="numeric" autocomplete="off" placeholder="Ex.: 131" required></label>'}
         <button class="btn pr" type="submit" style="padding:14px;font-size:16px">Responder</button>
-        <p class="hint" style="margin:0;text-align:center">A matrícula está no seu contracheque. Dúvidas? Fale com seu supervisor.</p>
+        <p class="hint" style="margin:0;text-align:center">${lider ? 'Não precisa se identificar: só a revenda.' : 'A matrícula está no seu contracheque. Dúvidas? Fale com seu supervisor.'}</p>
       </form></div></div>`;
     root.querySelector('#fp').onsubmit = async ev => {
-      ev.preventDefault(); const f = ev.target, id = { revenda: f.rev.value, matricula: f.mat.value.trim() }; rev = id.revenda;
+      ev.preventDefault(); const f = ev.target; rev = f.rev.value;
+      if (lider) return formPesquisa('sup', async resp => { await call('responderPesquisa', { respostas: resp, perfil: 'SUPERVISOR', revenda: rev }); setTimeout(() => tela('✅ Resposta enviada. Obrigado!', true), 0); });
+      const id = { revenda: f.rev.value, matricula: f.mat.value.trim() };
       const bt = f.querySelector('button'); bt.disabled = true; bt.textContent = 'Conferindo…';
       let D; try { D = await call('minhaEscala', id); } catch (e) { return tela(esc(e.message)); }
       if (!D.pesquisa) return tela('A pesquisa já foi encerrada. Obrigado!');
