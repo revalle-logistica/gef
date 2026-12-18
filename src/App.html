@@ -779,7 +779,7 @@ async function vPesquisa(m) {
     m.querySelectorAll('[data-pf]').forEach(b => { b.onclick = () => { F.perfil = b.dataset.pf; draw(); }; });
     m.querySelector('[data-pr]').onchange = e => { F.rev = e.target.value; draw(); };
     m.querySelector('[data-ps]').onchange = e => { F.setor = e.target.value; draw(); };
-    m.querySelector('[data-plink]').onclick = () => { const u = (S.cfg.LINK_SISTEMA || location.origin + location.pathname).replace(/\/?$/, '/') + '?minha=1'; navigator.clipboard && navigator.clipboard.writeText(u); toast(`Link copiado: <b>${esc(u)}</b><br>O colaborador entra com revenda e matrícula e responde na própria tela da escala.`); };
+    m.querySelector('[data-plink]').onclick = () => { const u = (S.cfg.LINK_SISTEMA || location.origin + location.pathname).replace(/\/?$/, '/') + '?pesquisa=1'; navigator.clipboard && navigator.clipboard.writeText(u); toast(`Link copiado: <b>${esc(u)}</b><br>Não precisa de acesso ao GEF: a pessoa informa revenda e matrícula e responde. Também aparece na tela da escala (?minha=1).`); };
     m.querySelector('[data-pxls]').onclick = () => loadXLSX().then(X => { const wb = X.utils.book_new();
       ['colab', 'sup'].forEach(qk => { const per = qk === 'sup' ? 'SUPERVISOR' : 'COLABORADOR', Qs = P.perguntas[qk], nomeOp = (q, v) => (q.op.find(o => o.v === v) || { t: v }).t;
         const rows = R.respostas.filter(r => r.perfil === per).map(r => [r.nome, r.funcao, r.revenda, r.setor, r.em].concat(Qs.map(q => q.tipo === 'um' ? nomeOp(q, r.respostas[q.id]) : q.tipo === 'varios' ? (r.respostas[q.id] || []).map(v => nomeOp(q, v)).join('; ') : r.respostas[q.id] || '')));
@@ -2573,6 +2573,36 @@ function ligaInstalar(r) {
   b.onclick = async () => { if (!pwaEvt) return toast('No menu do navegador (⋮), toque em "Instalar app" ou "Adicionar à tela inicial".'); pwaEvt.prompt(); try { await pwaEvt.userChoice; } catch (e) { /* ok */ } pwaEvt = null; b.hidden = true; };
 }
 /* ---- link único: revenda + matrícula ---- */
+/** Link só da pesquisa: revenda + matrícula, sem login e sem abrir a escala. Dá para várias pessoas responderem no mesmo celular. */
+async function telaPesquisaPublica() {
+  root.innerHTML = '<div class="mn"><div class="mn-c" style="text-align:center;padding:40px 16px"><span class="spin"></span></div></div>';
+  let R = { revendas: [] };
+  try { R = await call('revendasEscala', {}); } catch (e) { /* segue com a lista vazia */ }
+  const P = pesquisaAtual({}, null);
+  let rev = '';
+  const tela = (msg, ok) => {
+    root.innerHTML = `<div class="mn"><header class="mn-h"><span class="logo">R</span><div><small>${esc(R.empresa || 'Revalle')}</small><b>📝 Pesquisa da escala 5x2</b><small>${esc(P.titulo)}</small></div></header>
+      <div class="mn-c"><form id="fp" class="card" style="padding:18px;display:grid;gap:14px">
+        ${msg ? `<div class="msgbox ${ok ? 'ok' : 'er'}">${msg}</div>` : ''}
+        <div style="text-align:center;font-size:46px">😀 😐 😟</div>
+        <p style="text-align:center;margin:0">Conta pra gente como foi a sua 1ª semana. Leva 1 minuto.</p>
+        <label class="f"><span>Sua revenda</span><select name="rev" required><option value="">Escolha…</option>${R.revendas.map(r => `<option${rev === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+        <label class="f"><span>Sua matrícula</span><input name="mat" inputmode="numeric" autocomplete="off" placeholder="Ex.: 131" required></label>
+        <button class="btn pr" type="submit" style="padding:14px;font-size:16px">Responder</button>
+        <p class="hint" style="margin:0;text-align:center">A matrícula está no seu contracheque. Dúvidas? Fale com seu supervisor.</p>
+      </form></div></div>`;
+    root.querySelector('#fp').onsubmit = async ev => {
+      ev.preventDefault(); const f = ev.target, id = { revenda: f.rev.value, matricula: f.mat.value.trim() }; rev = id.revenda;
+      const bt = f.querySelector('button'); bt.disabled = true; bt.textContent = 'Conferindo…';
+      let D; try { D = await call('minhaEscala', id); } catch (e) { return tela(esc(e.message)); }
+      if (!D.pesquisa) return tela('A pesquisa já foi encerrada. Obrigado!');
+      const primeiro = D.nome.split(' ')[0];
+      tela(D.pesquisa.respondeu ? `${esc(primeiro)}, você já respondeu. Se responder de novo, vale a resposta nova.` : `Olá, <b>${esc(primeiro)}</b>! Responda as perguntas abaixo.`, true);
+      formPesquisa('colab', async resp => { await call('responderPesquisa', Object.assign({ respostas: resp }, id)); setTimeout(() => tela(`✅ Resposta de <b>${esc(primeiro)}</b> enviada. Obrigado! Outra pessoa pode responder agora.`, true), 0); });
+    };
+  };
+  tela();
+}
 async function telaConsulta(erro, ant) {
   let salvo = null; try { salvo = JSON.parse(localStorage.getItem('gef_minha') || 'null'); } catch (e) { salvo = null; }
   if (erro && ant) salvo = ant;
@@ -2675,6 +2705,7 @@ async function telaMinha(tk, porMatricula) {
 (async function iniciar() {
   const lk = new URLSearchParams(location.search).get('e');
   if (lk) { document.title = 'Minha escala · Revalle'; return telaMinha(lk); }
+  if (new URLSearchParams(location.search).has('pesquisa')) { document.title = 'Pesquisa 5x2 · Revalle'; return telaPesquisaPublica(); }
   if (new URLSearchParams(location.search).has('minha')) { document.title = 'Minha escala · Revalle'; pwaMinha(); return telaConsulta(); }
   document.title = 'GEF - Gestão de Férias e Escala';
   const t = ls.get('tk');
